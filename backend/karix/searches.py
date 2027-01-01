@@ -8,6 +8,7 @@ from karix import ai, creators, evaluate, platforms, products
 from karix.db import transaction
 from karix.errors import NotFound, UserError
 from karix.forms import Model
+from karix.people import ROWS
 from karix.queue import enqueue, task
 
 router = APIRouter(prefix="/api/searches")
@@ -41,13 +42,12 @@ class Search(Model):
         return self
 
 
-LIST = """SELECT s.*, p.name AS product,
+LIST = f"""SELECT s.*, p.name AS product,
     (SELECT count(*) FROM candidates c WHERE c.search_id = s.id) AS found,
     (SELECT count(*) FROM candidates c WHERE c.search_id = s.id AND state = 'checked') AS checked,
     (SELECT count(*) FROM candidates c WHERE c.search_id = s.id AND state = 'known') AS known,
     (SELECT count(*) FROM evaluations e WHERE e.search_id = s.id AND verdict = 'waiting') AS waiting,
-    (SELECT count(*) FROM evaluations e WHERE e.search_id = s.id
-        AND coalesce(decision, verdict) = 'match') AS matched
+    (SELECT count(*) FROM ({ROWS}) r WHERE r.search_id = s.id AND r.status = 'match') AS matched
     FROM searches s JOIN products p ON p.id = s.product_id"""
 
 
