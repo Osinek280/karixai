@@ -135,6 +135,8 @@ def test_the_last_look_before_the_server_stops_a_message(conn, item, smtp, monke
         "UPDATE settings SET paused = true",
         "UPDATE settings SET mode = 'test'",
         "INSERT INTO blocked(email, reason) VALUES ('ja@example.com', 'manual')",
+        "UPDATE evaluations SET decision = 'no_match'",
+        "UPDATE evaluations SET verdict = 'waiting'",
     ]
     mode(conn, "trial", ["ja@example.com"])
     consider(creator(conn, item, "Ja"))
@@ -150,6 +152,7 @@ def test_the_last_look_before_the_server_stops_a_message(conn, item, smtp, monke
         assert send.one()
         assert smtp.received == [] and states(conn) == ["queued"], change
         conn.execute("DELETE FROM blocked")
+        conn.execute("UPDATE evaluations SET verdict = 'match', decision = NULL")
         conn.execute("UPDATE settings SET paused = false")
         mode(conn, "trial", ["ja@example.com"])
     monkeypatch.setattr(send, "claim", real)
@@ -426,6 +429,7 @@ def test_the_database_refuses_the_same_message_twice(conn, item):
         ("data", "554 5.7.1 spam", "failed", False),
         ("accept", "550 5.4.5 daily limit", "queued", True),
         ("accept", "550 5.7.1 spam", "failed", False),
+        ("accept", "550 5.7.1 sp\0am", "failed", False),
         ("accept", "451 later", "queued", False),
         ("accept", "drop", "uncertain", False),
     ],
@@ -596,6 +600,17 @@ def test_stop_works_at_once(conn, api, item, mailpit):
     assert len(mailpit.received) == 1
 
 
+def test_changing_the_mode_does_not_end_a_pause(conn, api, item, mailpit):
+    consider(creator(conn, item))
+    with transaction() as inner:
+        send.pause(inner, "Przywrócono kopię")
+    assert api.put("/api/sending/mode", json={"mode": "test"}).status_code == 200
+    go()
+    status = api.get("/api/sending").json()
+    assert status["paused"] and status["pause_reason"] == "Przywrócono kopię"
+    assert mailpit.received == []
+
+
 # --- The panel ---
 
 
@@ -630,6 +645,8 @@ def test_list_of_conversations(conn, api, item, mailpit):
     assert [r["channel"] for r in api.get("/api/conversations?q=a@ex").json()["rows"]] == ["A"]
     assert api.get("/api/conversations?mode=live").json()["rows"] == []
     assert api.get("/api/conversations/99").status_code == 404
+    assert len(api.get("/api/conversations", params={"q": "a@\0ex"}).json()["rows"]) == 1
+    assert api.get("/api/conversations", params={"page": 10**30}).status_code == 422
 
 
 def test_notification_goes_only_to_the_user(conn, api, smtp, mailpit):

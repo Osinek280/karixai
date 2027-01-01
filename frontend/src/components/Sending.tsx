@@ -119,6 +119,7 @@ export function SendingCard() {
     },
     onError: () => setAsking(null),
   });
+  const resume = useMutation({ mutationFn: () => api.post("/sending/resume") });
   const ask = useMutation({
     mutationFn: () => api.get<{ recipients: number }>("/sending/recipients"),
     onSuccess: ({ recipients }) => setAsking(recipients),
@@ -127,12 +128,27 @@ export function SendingCard() {
   if (!s) return null;
   return (
     <Card>
-      <CardTitle
-        hint="Tryb zmieniasz tylko Ty. Po instalacji działa testowy."
-        action={s.paused && <Badge tone="bad">Zatrzymana</Badge>}
-      >
+      <CardTitle hint="Tryb zmieniasz tylko Ty. Po instalacji działa testowy.">
         Wysyłka
       </CardTitle>
+      {s.paused && (
+        <Notice
+          tone="bad"
+          className="mb-4"
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              busy={resume.isPending}
+              onClick={() => resume.mutate()}
+            >
+              Wznów wysyłkę
+            </Button>
+          }
+        >
+          Wysyłka jest zatrzymana, także po zmianie trybu. {s.pause_reason}
+        </Notice>
+      )}
       <div
         role="radiogroup"
         aria-label="Tryb wysyłki"
