@@ -12,7 +12,7 @@ from psycopg_pool import ConnectionPool
 
 MIGRATIONS = Path(__file__).parent / "migrations"
 # Keys of the advisory locks, any numbers unique within the database.
-MIGRATION_LOCK, WORKER_LOCK = 710_001, 710_002
+MIGRATION_LOCK, WORKER_LOCK, OUTREACH_LOCK = 710_001, 710_002, 710_003
 
 _pool: ConnectionPool | None = None
 
