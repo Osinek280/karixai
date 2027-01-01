@@ -32,6 +32,28 @@ services:
       retries: 30
     restart: unless-stopped
 
+  # docker compose run --rm backup
+  backup: &database-tool
+    image: postgres:17-alpine
+    profiles: [tools]
+    entrypoint: [sh, /scripts/backup.sh]
+    environment:
+      PGHOST: db
+      PGUSER: karix
+      PGDATABASE: karix
+      PGPASSWORD: ${POSTGRES_PASSWORD:-karix-local}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # docker compose run --rm restore <file>
+  restore:
+    <<: *database-tool
+    entrypoint: [sh, /scripts/restore.sh]
+
   api:
     <<: *backend
     depends_on:
