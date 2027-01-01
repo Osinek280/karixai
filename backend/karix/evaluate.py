@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 
 from psycopg.types.json import Jsonb
 
-from karix import ai, outreach, products
+from karix import ai, creators, outreach, platforms, products
 from karix.db import transaction
 from karix.emails import clean
 from karix.errors import NotFound
@@ -31,6 +31,12 @@ def label(criterion) -> str:
         ends = [f"od {low}" if low is not None else "", f"do {high}" if high is not None else ""]
         return "Subskrypcje " + " ".join(e for e in ends if e)
     return criterion["text"]
+
+
+def _foreign(videos) -> bool:
+    """Do most titles have letters that English does not use?"""
+    marked = sum(any(c.isalpha() and not c.isascii() for c in clean(v["title"])) for v in videos)
+    return marked * 2 >= len(videos)
 
 
 def plain(criterion, creator, now) -> tuple[str, str] | None:
@@ -53,6 +59,8 @@ def plain(criterion, creator, now) -> tuple[str, str] | None:
         # Channels often leave a wrong default, so only an agreement of several videos counts.
         if len(spoken) >= 3 and len(set(spoken)) == 1:
             good = spoken[0] in criterion["languages"]
+            if not good and spoken[0] == "en" and _foreign(creator["videos"]):
+                return None  # English is the usual wrong setting, and the titles deny it.
             return (MET if good else NOT_MET), f"Język ustawiony w filmach: {spoken[0]}"
     return None
 
@@ -87,15 +95,44 @@ Dla każdego wymagania z listy zwróć jego id oraz:
 - status: "met", gdy dane wyraźnie to potwierdzają, "not_met", gdy wyraźnie temu przeczą,
   "unknown", gdy danych jest za mało. Nie zgaduj.
 - reason: jedno krótkie zdanie po polsku,
-- quote: krótki fragment danych, na którym opierasz ocenę, przepisany dosłownie i w oryginalnym
-  języku. Przy "unknown" może być pusty.
-Oceniaj główną treść kanału, a nie pojedynczy film. Przy języku oceń, w jakim języku twórca
-mówi do widzów, a same nazwy własne nie świadczą o języku.
+- quote: krótki, ciągły fragment nazwy, tytułu albo opisu, na którym opierasz ocenę, przepisany
+  znak w znak i w oryginalnym języku. Przy "met" i "not_met" jest konieczny.
+Oceniaj główną treść kanału, a nie pojedynczy film.
+Rodzaj treści wynika zwykle z tytułów: nie wymagaj, aby twórca nazwał go wprost. Pierwsze
+wrażenia, wyzwania, poradniki i przejścia gry pokazują rozgrywkę, a same zwiastuny,
+quizy i wiadomości nie.
+Gdy wymaganie mówi, czym kanał nie jest albo czego nie robi, daj "met", jeśli nic w danych nie
+wskazuje na coś przeciwnego. Jako quote podaj wtedy fragment typowy dla tego kanału.
+Przy języku liczy się ten, w którym twórca zwraca się do widzów. Wskazują na niego zdania
+w tytułach i opisach, a nie nazwy własne, hashtagi i pojedyncze słowa:
+- zdania konsekwentnie w wymaganym języku i nic, co temu przeczy: "met", także gdy filmy są bez
+  komentarza lub mają inną wartość pola "język", bo twórcy często ustawiają je błędnie,
+- zdania konsekwentnie w innym języku i żadnego śladu wymaganego: "not_met",
+- angielskie zdania, ale kraj, pole "język" filmu albo wtrącenia wskazują na inny język: "unknown",
+  bo wielu twórców podpisuje filmy po angielsku, a mówi inaczej.
 W summary opisz po polsku w jednym zdaniu, o czym jest kanał."""
 
 
 def _letters(text: str) -> str:
     return re.sub(r"\W+", " ", clean(text)).casefold().strip()
+
+
+MIN_QUOTE = 4  # Letters. Anything shorter can be found in every text.
+
+
+def _quoted(piece: str, source: str) -> bool:
+    """Is it in the source, give or take a changed word at the edge of a long quote?"""
+    words, padded = piece.split(), f" {source} "
+    if f" {piece} " in padded:
+        return True
+    # Some languages do not separate words with spaces.
+    if len(piece) >= 12 and not piece.isascii() and piece in source:
+        return True
+    enough = max(5, -(-len(words) * 3 // 4))
+    return any(
+        f" {' '.join(words[start : start + enough])} " in padded
+        for start in range(len(words) - enough + 1)
+    )
 
 
 def _question(product, creator, criteria) -> dict:
@@ -126,8 +163,9 @@ def _judge(question, answer) -> dict[int, dict]:
     channel = question["kanał"]
     source = _letters(
         " ".join(
-            [channel["nazwa"], channel["opis"], channel["kraj"]]
-            + [f"{v['tytuł']} {v['opis']} {v['język']}" for v in channel["filmy"]]
+            # With the names of the short fields, because the AI quotes them together.
+            [channel["nazwa"], channel["opis"], f"kraj {channel['kraj']}"]
+            + [f"{v['tytuł']} {v['opis']} język {v['język']}" for v in channel["filmy"]]
         )
     )
     judged = {}
@@ -135,7 +173,7 @@ def _judge(question, answer) -> dict[int, dict]:
         status, reason, quote = item["status"], item["reason"].strip(), item["quote"].strip()
         pieces = [_letters(p) for p in re.split(r"\.\.\.|…|\n| \| ", quote)]
         pieces = [p for p in pieces if p]
-        if not pieces or not all(p in source for p in pieces):
+        if len("".join(pieces)) < MIN_QUOTE or not all(_quoted(p, source) for p in pieces):
             quote = ""
             if status != UNKNOWN:
                 status = UNKNOWN
@@ -154,6 +192,16 @@ def verdict(results) -> tuple[str, int]:
     return "match", score
 
 
+def _outdated(creator, product, now) -> bool:
+    """A channel must not be rejected for silence when it was last looked at long ago."""
+    if creator["gone"] or creator["fetched"] > now - timedelta(days=1):
+        return False
+    return creator["expired"] or any(
+        c["kind"] == "activity" and plain(c, creator, now)[0] == NOT_MET
+        for c in product["criteria"]
+    )
+
+
 @task("evaluate", lane="ai")
 def evaluate(evaluation_id: int):
     with transaction() as conn:
@@ -168,10 +216,18 @@ def evaluate(evaluation_id: int):
             "SELECT * FROM creators WHERE id = %s", (row["creator_id"],)
         ).fetchone()
     now = datetime.now(UTC)
+    if _outdated(creator, product, now):
+        try:
+            creator = creators.fetch_again(creator)
+        except platforms.PlatformError as exc:
+            raise platforms.later(exc) from exc
     results = {}
     for number, criterion in enumerate(product["criteria"]):
         if found := plain(criterion, creator, now):
             results[number] = {"status": found[0], "reason": found[1], "quote": ""}
+    if creator["gone"]:
+        gone = {"status": NOT_MET, "reason": "Ten kanał już nie istnieje", "quote": ""}
+        results = dict.fromkeys(range(len(product["criteria"])), gone)
     rest = [(n, c) for n, c in enumerate(product["criteria"]) if n not in results]
     out = any(
         results[n]["status"] == NOT_MET and product["criteria"][n]["required"] for n in results

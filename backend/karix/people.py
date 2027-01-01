@@ -1,8 +1,8 @@
 """What the panel shows about creators, and the decisions of the user about them."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from karix import creators, evaluate, outreach, platforms
 from karix.db import transaction
@@ -13,11 +13,12 @@ from karix.settings import Email
 router = APIRouter(prefix="/api")
 
 PAGE = 50
+Id = Annotated[int | None, Query(ge=1, lt=2**63)]
 
 # A creator that fits can still wait for the user: when the only address is doubtful.
 ROWS = f"""SELECT e.id, e.product_id, e.search_id, p.name AS product, e.verdict, e.decision, e.results,
         e.summary, e.score, e.updated, c.id AS creator_id, c.platform, c.external_id, c.name,
-        c.handle, c.avatar, c.subscribers, c.latest, c.gone, a.contact,
+        c.handle, c.avatar, c.subscribers, c.latest, c.gone OR c.expired AS gone, a.contact,
         CASE WHEN e.verdict = 'waiting' AND e.decision IS NULL THEN 'waiting'
             WHEN coalesce(e.decision, e.verdict) = 'match' AND a.contact = 'doubtful' THEN 'review'
             ELSE coalesce(e.decision, e.verdict) END AS status
@@ -41,12 +42,13 @@ def details(conn, row):
 
 @router.get("/evaluations")
 def index(
-    product: int | None = None,
-    search: int | None = None,
+    product: Id = None,
+    search: Id = None,
     status: Literal["match", "review", "no_match", "waiting"] | None = None,
     q: str = "",
-    page: int = 1,
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
 ):
+    q = q.replace("\x00", "")
     where, values = ["true"], []
     for column, value in (("e.product_id", product), ("e.search_id", search)):
         if value is not None:
@@ -70,7 +72,7 @@ def index(
             f"""SELECT * FROM {source} WHERE %s::text IS NULL OR status = %s
             ORDER BY array_position(ARRAY['match', 'review', 'waiting', 'no_match'], status),
                 contact = 'none', score DESC, updated DESC, id DESC LIMIT %s OFFSET %s""",
-            [*values, status, status, PAGE, (max(page, 1) - 1) * PAGE],
+            [*values, status, status, PAGE, (page - 1) * PAGE],
         ).fetchall()
         rows = [details(conn, row) for row in rows]
     return {"counts": counts, "rows": rows, "page_size": PAGE}

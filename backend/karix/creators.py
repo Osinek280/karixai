@@ -20,7 +20,7 @@ def save(conn, platform: str, profile: dict) -> int:
             handle = excluded.handle, avatar = excluded.avatar,
             description = excluded.description, country = excluded.country,
             subscribers = excluded.subscribers, latest = excluded.latest,
-            videos = excluded.videos, fetched = now(), gone = false
+            videos = excluded.videos, fetched = now(), gone = false, expired = false
         RETURNING id""",
         (
             platform,
@@ -36,7 +36,13 @@ def save(conn, platform: str, profile: dict) -> int:
         ),
     ).fetchone()
     # Searched for in the whole texts: an address usually stands at the end.
-    for contact in gather(profile["description"], videos):
+    found = gather(profile["description"], videos)
+    conn.execute(
+        """DELETE FROM contacts WHERE creator_id = %s AND accepted IS NULL
+        AND source <> 'wpisany ręcznie' AND email <> ALL(%s)""",
+        (row["id"], [c["email"] for c in found]),
+    )
+    for contact in found:
         conn.execute(
             """INSERT INTO contacts(creator_id, email, business, certain, reason, source)
             VALUES (%s, %s, %s, %s, %s, %s)
@@ -62,18 +68,21 @@ USABLE = "coalesce(accepted, certain)"
 def contacts(conn, creator_id: int) -> list[dict]:
     return conn.execute(
         f"""SELECT *, {USABLE} AS usable FROM contacts WHERE creator_id = %s
-        ORDER BY {USABLE} DESC, accepted DESC NULLS LAST, business DESC,
-            source = 'opis kanału' DESC, id""",
+        ORDER BY {USABLE} DESC, accepted DESC NULLS LAST,
+            source = 'opis kanału' DESC, business DESC, id""",
         (creator_id,),
     ).fetchall()
 
 
-def clear(conn, ids):
-    """Forget what the platform said. The name stays, so the history is readable."""
+def clear(conn, ids, gone: bool):
+    """Forget what the platform said. The name stays, so the history is readable.
+
+    `gone` means that the channel does not exist, otherwise it will be fetched again.
+    """
     conn.execute(
         """UPDATE creators SET description = '', videos = '[]', subscribers = NULL, latest = NULL,
-            avatar = '', country = '', gone = true WHERE id = ANY(%s)""",
-        (ids,),
+            avatar = '', country = '', gone = %s, expired = %s WHERE id = ANY(%s)""",
+        (gone, not gone, ids),
     )
 
 
@@ -85,7 +94,8 @@ def refresh():
             with transaction() as conn:
                 rows = conn.execute(
                     """SELECT id, external_id FROM creators WHERE platform = %s AND NOT gone
-                    AND fetched < now() - interval '25 days' ORDER BY fetched LIMIT 50""",
+                    AND (expired OR fetched < now() - interval '25 days')
+                    ORDER BY fetched LIMIT 50""",
                     (name,),
                 ).fetchall()
             if not rows:
@@ -98,13 +108,27 @@ def refresh():
                 with transaction() as conn:
                     old = conn.execute(
                         """SELECT id FROM creators WHERE platform = %s AND NOT gone
-                        AND fetched < now() - interval '29 days'""",
+                        AND NOT expired AND fetched < now() - interval '29 days'""",
                         (name,),
                     ).fetchall()
-                    clear(conn, [r["id"] for r in old])
+                    clear(conn, [r["id"] for r in old], gone=False)
                 raise platforms.later(exc) from exc
             found = {p["external_id"]: p for p in profiles}
             with transaction() as conn:
                 for profile in profiles:
                     save(conn, name, profile)
-                clear(conn, [r["id"] for r in rows if r["external_id"] not in found])
+                clear(conn, [r["id"] for r in rows if r["external_id"] not in found], gone=True)
+
+
+def fetch_again(creator) -> dict:
+    """The creator with the present data of the platform."""
+    name = creator["platform"]
+    with transaction() as conn:
+        key = platforms.key(conn, name)
+    profiles = platforms.PLATFORMS[name].profiles(key, [creator["external_id"]])
+    with transaction() as conn:
+        if profiles:
+            save(conn, name, profiles[0])
+        else:
+            clear(conn, [creator["id"]], gone=True)
+        return conn.execute("SELECT * FROM creators WHERE id = %s", (creator["id"],)).fetchone()
