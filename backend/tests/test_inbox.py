@@ -186,6 +186,42 @@ def test_interrupted_reading_continues(conn, app, monkeypatch):
     assert state(conn)["problem"] is None
 
 
+def test_broken_mail_does_not_stop_the_reading(conn, app, monkeypatch):
+    chat = start(conn)
+    original = inbox.replies.receive
+
+    def picky(tx, received, *args):
+        if "zły" in received.text:
+            raise ValueError("unexpected")
+        original(tx, received, *args)
+
+    monkeypatch.setattr(inbox.replies, "receive", picky)
+    app.put(mail("zły", Message_ID="<bad@example.net>"))
+    inbox.read()
+    assert "nie umie odczytać" in get(conn, chat)["need"]
+    app.put(mail("Dobry"))
+    inbox.read()
+    assert [m["body"] for m in messages(conn, chat, kind="reply")] == ["Dobry"]
+    assert state(conn)["problem"] is None
+
+
+def test_unfinished_draft_of_the_user_is_not_a_sent_mail(conn, app):
+    chat = start(conn)
+    with app.imap() as client:
+        raw = mail("Niedokończ", sender=OWN, to=CREATOR, Message_ID="<draft@example.com>")
+        client.append("INBOX", "(\\Draft)", datetime.now(UTC), raw)
+    inbox.read()
+    assert get(conn, chat)["state"] == "active"
+
+
+def test_trial_with_the_own_mailbox_is_refused(conn, app, api):
+    product = add_product(conn)
+    conn.execute("UPDATE settings SET mode = 'trial', trial_emails = %s", ([OWN],))
+    body = {"product_id": product, "email": OWN, "channel": "Ja"}
+    answer = api.post("/api/conversations/trial", json=body)
+    assert answer.status_code == 422 and "drugą skrzynkę" in answer.json()["detail"]
+
+
 def test_wrong_password_is_shown_and_stops_reminders(conn, app, brain):
     chat = start(conn)
     inbox.read()

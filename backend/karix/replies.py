@@ -63,9 +63,11 @@ def match(conn, mail: Mail, test=False) -> Match | None:
         rows = _by_address(conn, mail.failed, test) if mail.failed else []
         return Match(rows[0]["id"]) if rows else None
     rows = _by_address(conn, mail.from_email, test)
-    for row in rows:
-        if topic(row["subject"]) == topic(mail.subject):
-            return Match(row["id"])
+    same = [row for row in rows if topic(row["subject"]) == topic(mail.subject)]
+    if len(same) > 1 and mail.kind != "auto":
+        return Match(same[0]["id"], "Ten twórca ma kilka rozmów z takim samym tematem maila.")
+    if same:
+        return Match(same[0]["id"])
     if mail.kind == "auto":
         return Match(rows[0]["id"]) if rows else None
     if mail.kind == "bulk":
@@ -181,6 +183,17 @@ def receive(conn, mail: Mail, at: datetime, own: str = "", sent=False, test=Fals
         _ask_if_it_belongs(conn, row, found.doubt)
     else:
         answered(conn, stored)
+
+
+def unreadable(conn, mail: Mail):
+    """An answer came, but it cannot be read. The user has to look into the mailbox."""
+    conversations.lock(conn)
+    if found := match(conn, mail):
+        conversations.need(
+            conn,
+            found.conversation_id,
+            "Przyszedł mail od twórcy, którego aplikacja nie umie odczytać. Otwórz go w swojej poczcie.",
+        )
 
 
 def _nothing(mail):
@@ -453,7 +466,9 @@ def _understand(conn_messages, unread) -> dict:
     intent = answer["intent"]
     # The quote has to be there. Otherwise the AI relies on something the creator did not write.
     quoted = _plain(answer["quote"])
-    if not answer["certain"] or (_plain(text) and (not quoted or quoted not in _plain(text))):
+    if not answer["certain"] or (
+        _plain(text) and (not quoted or f" {quoted} " not in f" {_plain(text)} ")
+    ):
         # Losing an offer is cheaper than writing to someone who does not want it.
         intent = "unclear"
     return {"intent": intent, "quote": answer["quote"][:500], "summary": answer["summary"][:500]}

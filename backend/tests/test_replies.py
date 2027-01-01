@@ -446,6 +446,24 @@ def test_same_subject_sent_to_many_creators_is_assigned_by_the_user(conn, brain,
     assert not api.get("/api/inbox").json()["strays"]
 
 
+def test_two_conversations_with_the_same_subject_are_told_apart_by_the_user(conn, brain, api):
+    first = start(conn)
+    with transaction() as tx:
+        conversations.close(tx, first, "no_reply")
+    second = start(conn, product=add_product(conn, "Druga gra"), message_id="<o2@example.com>")
+    creator_says(conn, brain, "accept", "Zgoda", In_Reply_To=None, References=None)
+    assert "kilka rozmów" in get(conn, second)["need"]
+    (doubtful,) = messages(conn, second, kind="reply")
+    api.post(f"/api/messages/{doubtful['id']}/reject")
+    (stray,) = api.get("/api/inbox").json()["strays"]
+    assert stray["body"] == "Zgoda"
+    with transaction() as tx:
+        conversations.close(tx, second, "ended")
+    api.post(f"/api/inbox/{stray['id']}/assign", json={"conversation_id": first})
+    work()
+    assert get(conn, first)["outcome"] == "accepted"
+
+
 def test_private_mail_and_newsletters_are_not_read(conn):
     start(conn)
     with transaction() as tx:
@@ -584,7 +602,9 @@ def test_quoted_footer_with_stop_is_not_an_opt_out(conn, brain):
     assert '"odpowiedź": "Zgoda"' in brain.asked[0][1]["input"]
 
 
-@pytest.mark.parametrize("quote, certain", [("Biorę tę ofertę", True), (None, False), ("", True)])
+@pytest.mark.parametrize(
+    "quote, certain", [("Biorę tę ofertę", True), (None, False), ("", True), ("a", True)]
+)
 def test_doubt_of_the_ai_or_an_invented_quote_goes_to_the_user(conn, brain, quote, certain):
     chat = start(conn)
     brain.says("accept", quote, certain)
