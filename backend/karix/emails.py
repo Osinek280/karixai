@@ -50,6 +50,7 @@ SOMEONE_ELSE = re.compile(
     r"|\bintro\b|licen|copyright|prawa autorskie|donat|wp[lł]at|paypal|napiwk|\btip\b|sklep|shop"
     r"|wydawc|publisher|produce|producent|promoted|lektor|t[lł]umacz|kursu?\b|zamówie|moderat|admin"
     r"|operator|kamer|serwer|server|zg[lł]osze|support|pomoc|sponsor(?!ing|ship)"
+    r"|wsp[oó][lł]prac\w*\s+(?:z|ze|przy|nad)\b|collab\w*\s+with|sponsored by|w ramach wsp"
     r"|partner(?!ship|stwo)|klan|drużyn|fotograf",
     re.IGNORECASE,
 )

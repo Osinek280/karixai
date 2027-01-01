@@ -48,6 +48,9 @@ DOUBTFUL = [
 ]
 # Somebody else's addresses and addresses that are not to be used.
 FOREIGN = [
+    ("Film powstał we współpracy z: biuro@example.com", "biuro@example.com"),
+    ("Współpraca przy filmie: biuro@example.com", "biuro@example.com"),
+    ("Made in collaboration with: info@example.com", "info@example.com"),
     ("Muzyka: promo@example.com", "promo@example.com"),
     ("Music promoted by Example: info@example.com", "info@example.com"),
     ("ola@example.com - montaż", "ola@example.com"),
