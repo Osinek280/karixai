@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CircleCheck, Circle } from "lucide-react";
 import { Link } from "react-router";
-import { Notices } from "@/components/Replies";
+import { Notices, Waiting } from "@/components/Replies";
 import { useStatus } from "@/components/Shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle, Notice, Page } from "@/components/ui/layout";
@@ -45,6 +45,7 @@ export function Home() {
       hint="Wyszukiwanie twórców i kontakt z nimi w jednym miejscu."
     >
       <Notices />
+      <Waiting />
       {status.data?.failed.map((task) => (
         <Notice
           key={task.id}

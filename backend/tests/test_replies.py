@@ -724,6 +724,8 @@ def test_answer_about_a_removed_product(conn, brain):
         ("20%", "20 procent", True),
         ("https://example.com/gra/", "Zobacz https://example.com/gra.", True),
         ("https://example.com/gra", "https://example.com/inna", False),
+        ("x3 filmy", "x5 filmy", False),
+        ("PLN500", "500 zł", True),
         ("trzy filmy za 500 zł", "3 filmy za 500 zł", False),
     ],
 )
@@ -821,6 +823,13 @@ def test_invented_amount_in_a_draft_is_pointed_out(conn, brain):
     assert "900 pln" in draft["warning"] and "15" in draft["warning"]
 
 
+def test_name_with_a_digit_is_not_an_invented_amount(conn, brain):
+    chat = start(conn)
+    brain.answers["odpowiedz_na_pytanie"] = {"text": "Wersję na PS5 potwierdzimy.", "missing": []}
+    creator_says(conn, brain, "question", "Czy będzie wersja na PS5?")
+    assert messages(conn, chat, state="draft")[0]["warning"] == ""
+
+
 def test_offer_in_a_draft_is_never_written_by_the_ai(conn, brain):
     chat = start(conn)
     brain.answers["wstep"] = {"text": "Dziękuję! Mogę dać 5000 zł."}
@@ -892,3 +901,9 @@ import karix.worker
 print(*(set(KINDS) - known))"""
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == ""
+
+
+def test_worker_registers_the_check_without_which_no_reminder_leaves():
+    code = "import karix.worker; from karix.mail.send import CHECKS; print(*CHECKS)"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == "reminder"
