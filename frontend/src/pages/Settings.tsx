@@ -45,7 +45,7 @@ export function SettingsPage() {
           <SendingCard />
           <TextCard
             title="Powiadomienia"
-            hint="Na ten adres przychodzi mail, gdy twórca się zgodzi albo potrzebna jest Twoja decyzja."
+            hint="Na ten adres przychodzi mail, gdy twórca się zgodzi."
             value={settings.data.notify_email}
             single
             save={(email) => api.put("/settings/notify", { email })}

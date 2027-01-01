@@ -15,7 +15,7 @@ Strona Start pokazuje, co jest już zrobione. W Ustawieniach:
 1. **Klucz OpenAI.** Ocenia twórców i pisze szkice. Obok możesz ustawić miesięczny limit w dolarach.
 2. **Klucz YouTube.** W [Google Cloud](https://console.cloud.google.com/apis/library/youtube.googleapis.com) włącz „YouTube Data API v3”, a potem w „Credentials” utwórz „API key”. Klucz jest bezpłatny i daje 100 wyszukiwań dziennie.
 3. **Poczta.** Dla Gmaila potrzebne jest [hasło aplikacji](https://myaccount.google.com/apppasswords), a nie zwykłe hasło. Dla własnej domeny wpisz serwery podane przez dostawcę poczty. Sprawdzenie loguje się do skrzynki i niczego nie wysyła.
-4. **Stopka i powiadomienia.** Stopka dodaje się do każdego maila. Na adres powiadomień przychodzi mail o zgodzie i o rozmowie, która czeka na decyzję.
+4. **Stopka i powiadomienia.** Stopka dodaje się do każdego maila. Na adres powiadomień przychodzi mail, gdy twórca się zgodzi.
 
 Potem dodaj produkt: opis, wymagania wobec twórców i oferty w kolejności, w jakiej mają być proponowane. Wymaganie obowiązkowe decyduje, czy twórca dostanie maila. Dodatkowe wpływa tylko na kolejność.
 

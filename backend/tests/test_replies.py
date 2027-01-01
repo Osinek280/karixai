@@ -213,7 +213,7 @@ def test_refusal_prepares_the_next_offer_for_approval(conn, brain, api):
     row = get(conn, chat)
     assert (row["state"], row["need"]) == (
         "decision",
-        "Twórca odmówił. Sprawdź i zatwierdź kolejną ofertę.",
+        "Sprawdź i zatwierdź kolejną ofertę.",
     )
     (draft,) = messages(conn, chat, state="draft")
     assert draft["body"] == (

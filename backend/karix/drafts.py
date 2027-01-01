@@ -171,7 +171,7 @@ def write(conversation_id: int, what: str):
         intro = _intro(product, channel, messages)
         body = f"{intro}\n\n{mail['text']}" if intro else mail["text"]
         step, kind, warning = f"offer:{offer['id']}", "offer", ""
-        need = "Twórca odmówił. Sprawdź i zatwierdź kolejną ofertę."
+        need = "Sprawdź i zatwierdź kolejną ofertę."
     else:
         try:
             body, warning = _answer(product, channel, messages)
