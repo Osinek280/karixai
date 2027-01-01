@@ -18,6 +18,10 @@ Po instalacji działa tryb testowy: maile trafiają tylko do lokalnej skrzynki h
 
 Próbną rozmowę z własnym adresem zaczniesz na stronie Rozmowy.
 
+## Odpowiedzi twórców
+
+Aplikacja czyta skrzynkę co 2 minuty i niczego w niej nie zmienia. Ponowienie wychodzi po 7 dniach ciszy i tylko wtedy, gdy skrzynkę dało się przed chwilą sprawdzić. Szkice i odpowiedzi, które wymagają Twojej decyzji, są na stronie Rozmowy. W rozmowie testowej możesz odegrać twórcę i przesunąć czas o 7 dni.
+
 ## Obsługa
 
 - `docker compose ps` pokazuje stan usług.

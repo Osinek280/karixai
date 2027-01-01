@@ -84,7 +84,7 @@ def read(conversation_id: int):
         messages = conn.execute(
             """SELECT m.id, m.direction, m.kind, m.state, m.step, m.offer_id, o.name AS offer,
                 m.subject, m.body, m.footer, m.from_email, m.due, m.at, m.error, m.intent,
-                m.created
+                m.created, m.doubt, m.quote, m.summary, m.warning
             FROM messages m LEFT JOIN offers o ON o.id = m.offer_id
             WHERE m.conversation_id = %s AND m.state <> 'cancelled'
             ORDER BY coalesce(m.at, 'infinity'), m.id""",

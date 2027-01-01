@@ -152,7 +152,41 @@ def evaluation(data):
     return {"results": results, "summary": "Spokojne filmy o grach, budowaniu i ogrodach."}
 
 
-ANSWERS = {"wymagania": criteria, "frazy": phrases, "ocena": evaluation}
+def reply(data):
+    """The kind of an answer, guessed from a few words."""
+    text = data["odpowiedź"]
+    rules = [
+        ("opt_out", r"nie pisz|usuń|wypisz"),
+        ("own_price", r"za mało|moja stawka|\d+ ?(?:zł|eur|usd)"),
+        ("decline", r"\bnie\b|odmawiam|rezygnuję"),
+        ("question", r"\?"),
+        ("accept", r"zgoda|zgadzam|biorę|chętnie|\btak\b|\bok\b"),
+    ]
+    found = [name for name, words in rules if re.search(words, text, re.IGNORECASE)]
+    return {
+        "intent": found[0] if found else "unclear",
+        "certain": True,
+        "quote": text,
+        "summary": "Przykładowe streszczenie odpowiedzi.",
+    }
+
+
+def reminder(data):
+    return {"text": f"Cześć, przypominam się z moją propozycją.\n\n{data['oferta']}"}
+
+
+ANSWERS = {
+    "wymagania": criteria,
+    "frazy": phrases,
+    "ocena": evaluation,
+    "odpowiedz": reply,
+    "wstep": lambda _: {"text": "Dziękuję za odpowiedź. Mam jeszcze inną propozycję."},
+    "odpowiedz_na_pytanie": lambda _: {
+        "text": "Dziękuję za pytanie. Potwierdzę szczegóły i wrócę z odpowiedzią.",
+        "missing": ["przykładowa informacja, o którą pyta twórca"],
+    },
+    "ponowienie": reminder,
+}
 
 
 def openai(body):

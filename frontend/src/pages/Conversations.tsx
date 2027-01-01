@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { MessagesSquare, Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { InboxStatus } from "@/components/Replies";
 import { modes, SendingStatus, useSending } from "@/components/Sending";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -107,6 +108,7 @@ export function Conversations() {
       action={<TrialConversation />}
     >
       <SendingStatus />
+      <InboxStatus />
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
         <div className="-mx-1 flex max-w-full gap-1 overflow-x-auto p-1">
           {tab(null, "Wszystkie", all)}
