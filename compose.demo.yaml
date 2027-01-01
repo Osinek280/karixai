@@ -29,3 +29,9 @@ services:
   web:
     ports: !override
       - "127.0.0.1:${DEMO_PORT:-8101}:80"
+
+volumes:
+  pgdata:
+    name: karixai-demo_pgdata
+  secrets:
+    name: karixai-demo_secrets

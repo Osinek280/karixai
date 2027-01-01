@@ -1,3 +1,4 @@
+import hashlib
 from typing import Annotated, Literal, get_args
 from urllib.parse import urlsplit
 
@@ -102,6 +103,7 @@ class Product(About):
     subject: Annotated[str, AfterValidator(template), AfterValidator(line)] = Field(
         "", max_length=300
     )
+    tag: str = ""
     criteria: list[Criterion] = Field([], max_length=30)
     offers: list[Offer] = Field([], max_length=30)
 
@@ -128,6 +130,8 @@ def load(conn, product_id: int) -> dict:
             f"SELECT * FROM {name} WHERE product_id = %s ORDER BY position", (product_id,)
         ).fetchall()
     product["missing"] = missing(product)
+    # Tells two states of a product apart, so one browser tab cannot undo another.
+    product["tag"] = hashlib.sha256(repr(sorted(product.items())).encode()).hexdigest()[:16]
     return product
 
 
@@ -211,6 +215,10 @@ def update(product_id: int, body: Product):
     with transaction() as conn:
         conn.execute("SELECT 1 FROM products WHERE id = %s FOR UPDATE", (product_id,))
         old = load(conn, product_id)
+        if body.tag and body.tag != old["tag"]:
+            raise UserError(
+                "Ten produkt zmieniono w międzyczasie w innej karcie. Odśwież stronę.", 409
+            )
         rules = [tuple(c[name] for name in RULES) for c in old["criteria"]]
         new_rules = [tuple(getattr(c, name) for name in RULES) for c in body.criteria]
         outdated = rules != new_rules or any(

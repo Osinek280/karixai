@@ -57,6 +57,7 @@ def enqueue(conn, kind, payload=None, *, key=None, run_at=None, priority=0):
         """INSERT INTO tasks(kind, lane, payload, key, run_at, priority)
         VALUES (%s, %s, %s, %s, coalesce(%s, now()), %s)
         ON CONFLICT(key) WHERE state = 'queued' DO UPDATE SET
+            payload = excluded.payload,
             run_at = least(tasks.run_at, excluded.run_at),
             priority = greatest(tasks.priority, excluded.priority)""",
         (kind, KINDS[kind].lane, Jsonb(payload or {}), key, run_at, priority),
@@ -71,6 +72,11 @@ def recover():
     with transaction() as conn:
         for row in conn.execute("SELECT * FROM tasks WHERE state = 'running' FOR UPDATE"):
             _requeue(conn, row, datetime.now(UTC), "Przerwane ponownym uruchomieniem")
+
+
+def _readable(text: str) -> str:
+    """The database refuses a NUL and broken characters, which damaged mail can contain."""
+    return text.encode("utf-8", "replace").decode().replace("\x00", "")[:1000]
 
 
 def _requeue(conn, row, run_at, error):
@@ -113,10 +119,10 @@ def run_next(lane: str) -> bool:
     except Later as wait:
         with transaction() as conn:
             conn.execute("UPDATE tasks SET attempts = 0 WHERE id = %s", (row["id"],))
-            _requeue(conn, row, wait.run_at, str(wait) or None)
+            _requeue(conn, row, wait.run_at, _readable(str(wait)) or None)
     except Exception as exc:
         log.exception("Task %s (%s) failed", row["id"], row["kind"])
-        error = f"{type(exc).__name__}: {exc}"[:1000]
+        error = _readable(f"{type(exc).__name__}: {exc}")
         with transaction() as conn:
             if row["attempts"] < ATTEMPTS:
                 pause = timedelta(seconds=15 * 4 ** (row["attempts"] - 1))

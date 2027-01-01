@@ -133,6 +133,8 @@ function TextCard({
     onSuccess: () => toast.success("Zapisano"),
   });
   const error = (saving.error as ApiError | null)?.fields?.email;
+  // The way it is saved, so the button knows when there is nothing new.
+  const same = (single ? text.toLowerCase() : text).trim() === value;
   const Control = single ? Input : Textarea;
   return (
     <Card>
@@ -154,11 +156,7 @@ function TextCard({
         />
         {error && <p className="mt-1.5 text-destructive">{error}</p>}
         <div className="mt-3 flex justify-end">
-          <Button
-            type="submit"
-            busy={saving.isPending}
-            disabled={text === value}
-          >
+          <Button type="submit" busy={saving.isPending} disabled={same}>
             Zapisz
           </Button>
         </div>

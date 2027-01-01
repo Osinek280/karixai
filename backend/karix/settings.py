@@ -34,7 +34,8 @@ def one_line(value: str) -> str:
 
 def host(value: str) -> str:
     value = value.strip().lower().rstrip(".")
-    if not re.fullmatch(r"[a-z0-9.-]{1,253}", value):
+    label = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+    if len(value) > 253 or not re.fullmatch(rf"{label}(\.{label})*", value):
         raise ValueError("Wpisz sam adres serwera, np. poczta.example.com.")
     return value
 

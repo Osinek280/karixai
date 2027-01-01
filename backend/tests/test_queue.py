@@ -157,3 +157,47 @@ def test_killed_worker_finishes_the_task_after_a_restart(conn):
         assert (count("start"), count("end")) == (2, 1)
     finally:
         conn.execute("DROP TABLE steps")
+
+
+@pytest.mark.parametrize("text", ["a\x00b", "a\ud800b"])
+def test_unreadable_error_does_not_stop_the_lane(conn, monkeypatch, text):
+    done = []
+
+    def fail():
+        raise ValueError(text)
+
+    monkeypatch.setitem(queue.KINDS, "test.fail", queue.Kind(fail, "misc"))
+    monkeypatch.setitem(queue.KINDS, "test.next", queue.Kind(lambda: done.append(1), "misc"))
+    with transaction() as own:
+        queue.enqueue(own, "test.fail", priority=5)
+        queue.enqueue(own, "test.next")
+    queue.run_all()
+    row = conn.execute("SELECT * FROM tasks WHERE kind = 'test.fail'").fetchone()
+    assert row["state"] == "queued" and "ValueError" in row["error"]
+    assert done == [1]
+
+
+def test_problem_with_the_queue_does_not_end_the_thread(monkeypatch):
+    calls = []
+
+    def run_next(lane):
+        calls.append(lane)
+        if len(calls) == 1:
+            raise RuntimeError("unexpected")
+        worker.stop.set()
+
+    monkeypatch.setattr(queue, "run_next", run_next)
+    monkeypatch.setattr(worker.stop, "wait", lambda _: None)
+    worker.lane_loop("misc")
+    worker.stop.clear()
+    assert len(calls) == 2
+
+
+def test_waiting_task_takes_the_newest_payload(monkeypatch):
+    seen = []
+    monkeypatch.setitem(queue.KINDS, "test.n", queue.Kind(lambda n: seen.append(n), "misc"))
+    with transaction() as own:
+        queue.enqueue(own, "test.n", {"n": 1}, key="k")
+        queue.enqueue(own, "test.n", {"n": 2}, key="k")
+    queue.run_all()
+    assert seen == [2]
