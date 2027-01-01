@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
+import { BlockedCard, SendingCard } from "@/components/Sending";
 import { Button } from "@/components/ui/button";
 import { Confirm } from "@/components/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
@@ -41,6 +42,7 @@ export function SettingsPage() {
             value={settings.data.footer}
             save={(footer) => api.put("/settings/footer", { footer })}
           />
+          <SendingCard />
           <TextCard
             title="Powiadomienia"
             hint="Na ten adres przychodzi mail, gdy twórca się zgodzi albo potrzebna jest Twoja decyzja."
@@ -83,6 +85,7 @@ export function SettingsPage() {
               }
             />
           </div>
+          <BlockedCard />
         </>
       )}
     </Page>

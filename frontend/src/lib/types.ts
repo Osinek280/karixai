@@ -129,3 +129,75 @@ export type Evaluation = {
   summary: string;
   contacts: Contact[];
 };
+
+export type Mode = "test" | "trial" | "live";
+
+export type Sending = {
+  mode: Mode;
+  paused: boolean;
+  pause_reason: string | null;
+  daily_limit: number;
+  trial_emails: string[];
+  problem: string | null;
+  next: string | null;
+  test_inbox: string;
+  queued: number;
+  sent: number;
+  uncertain: number;
+};
+
+export type ConversationStatus = "decision" | "queued" | "waiting" | "closed";
+
+export type Outcome =
+  | "accepted"
+  | "no_reply"
+  | "offers_exhausted"
+  | "opted_out"
+  | "bounced"
+  | "taken_over"
+  | "ended";
+
+export type Conversation = {
+  id: number;
+  product_id: number;
+  product: string;
+  creator_id: number;
+  channel: string;
+  url: string | null;
+  email: string;
+  mode: Mode;
+  subject: string;
+  status: ConversationStatus;
+  need: string | null;
+  outcome: Outcome | null;
+  changed: string;
+  last_direction: "in" | "out" | null;
+  last_at: string | null;
+};
+
+export type Message = {
+  id: number;
+  direction: "in" | "out";
+  kind:
+    "offer" | "reminder" | "answer" | "manual" | "reply" | "auto" | "bounce";
+  state:
+    | "draft"
+    | "queued"
+    | "sending"
+    | "sent"
+    | "uncertain"
+    | "failed"
+    | "received";
+  offer_id: number | null;
+  offer: string | null;
+  subject: string;
+  body: string;
+  footer: string;
+  from_email: string;
+  due: string | null;
+  at: string | null;
+  error: string | null;
+  intent: string | null;
+};
+
+export type ConversationDetails = Conversation & { messages: Message[] };

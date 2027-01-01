@@ -26,6 +26,8 @@ def load(conn, conversation_id: int) -> dict:
 
 def wake(conn):
     """Look for messages to send now, without waiting for the next regular check."""
+    from karix.mail import send  # noqa: F401 (registers the task, and needs this module)
+
     tasks.enqueue(conn, "mail.send", key="periodic:mail.send")
 
 
