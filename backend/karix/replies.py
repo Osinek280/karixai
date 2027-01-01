@@ -395,7 +395,8 @@ Odpowiedź może być w dowolnym języku. Rodzaje (intent):
 - accept: zgadza się na ostatnio przedstawioną ofertę bez zmiany jej warunków. Zgoda połączona
   z pytaniem o szczegóły organizacyjne to nadal accept.
 - decline: odrzuca ofertę i nie podaje własnych warunków.
-- question: pyta o coś i jeszcze się nie zgodził ani nie odmówił.
+- question: pyta o coś i jeszcze się nie zgodził ani nie odmówił. Także pytanie, czy jakiś warunek
+  może być inny, np. „czy film może być krótszy?”, dopóki nie uzależnia od tego zgody.
 - own_price: podaje własną stawkę lub warunki albo zgadza się pod warunkiem ich zmiany, także gdy
   pisze, że oferta jest za niska, i mówi, ile chce.
 - opt_out: prosi, żeby więcej do niego nie pisać, usunąć jego adres lub dane. Ma pierwszeństwo.

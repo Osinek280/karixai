@@ -18,6 +18,8 @@ NUMBER = re.compile(
     rf"\s*(?P<thousands>tys\w*\.?|k\b)?\s*(?P<after>(?:{MONEY})(?!\w))?",
     re.IGNORECASE,
 )
+# Digits that belong to a word: "PS5", "x3".
+WORD = re.compile(rf"(?!(?:{MONEY})\s*\d)\b[^\W\d_]+\d+\w*", re.IGNORECASE)
 SAME_UNIT = {
     "zł": "pln",
     "zl": "pln",
@@ -41,6 +43,9 @@ def facts(text: str, channel: str = "") -> set[tuple]:
         for item in pattern.findall(text):
             found.add((kind, item.rstrip(".,;:!?").rstrip("/").casefold()))
         text = pattern.sub(" ", text)
+    for item in WORD.findall(text):
+        found.add(("word", item.casefold()))
+    text = WORD.sub(" ", text)
     for item in NUMBER.finditer(text):
         digits = re.sub(r"[ \u00a0\u202f]", "", item["number"])
         digits = re.sub(r"[.,](?=\d{3}(?:\D|$))", "", digits).replace(",", ".")
@@ -102,7 +107,7 @@ INTRO = {
 WRITE_INTRO = """Twórca internetowy odmówił przyjęcia oferty promocji produktu. Napisz od jednego do
 trzech zdań, które podziękują za odpowiedź, odniosą się do jego słów i naturalnie zapowiedzą inną
 propozycję. Propozycja zostanie dołączona pod Twoim tekstem, więc jej nie opisuj. Pisz w języku
-odpowiedzi twórcy, uprzejmie i zwyczajnie, bez nacisku. Nie podawaj kwot, liczb ani linków,
+odpowiedzi twórcy, uprzejmie i zwyczajnie, bez nacisku. Unikaj form zależnych od płci. Nie podawaj kwot, liczb ani linków,
 niczego nie obiecuj i nie dodawaj podpisu. W polu text zwróć sam tekst."""
 
 ANSWER = {
@@ -118,8 +123,9 @@ WRITE_ANSWER = """Twórca internetowy zadał pytanie o propozycję promocji prod
 w imieniu firmy. Opieraj się wyłącznie na danych produktu, ofercie i wcześniejszej rozmowie.
 Nie podawaj żadnych kwot, terminów, linków ani warunków, których tam nie ma. Jeśli na pytanie nie
 da się z nich odpowiedzieć, napisz w treści, że firma to potwierdzi, a w polu missing wymień po
-polsku, czego brakuje. Gdy niczego nie brakuje, missing jest puste. Pisz w języku pytania,
-uprzejmie, konkretnie i krótko. Nie dodawaj podpisu ani tematu."""
+polsku, czego brakuje. Gdy oferta odpowiada na pytanie, np. podaje kwotę, trzymaj się jej:
+sprostuj inną kwotę podaną przez twórcę i nie sugeruj, że warunki mogą się zmienić. Gdy niczego nie brakuje, missing jest puste. Pisz w języku pytania,
+uprzejmie, konkretnie i krótko. Unikaj form zależnych od płci twórcy. Nie dodawaj podpisu ani tematu."""
 
 
 def _context(conn, conversation_id):
@@ -241,7 +247,9 @@ def _answer(product, channel, messages) -> tuple[str, str]:
         warnings.append(f"W danych produktu brakuje: {', '.join(answer['missing'])[:500]}.")
     # Only the words of the company count. The creator could have written any amount.
     source = " ".join([*known.values(), *(m["body"] for m in messages if m["direction"] == "out")])
-    if invented := facts(text, channel) - facts(source, channel):
+    invented = facts(text, channel) - facts(source, channel)
+    # A name such as "PS5" can come from the question and promises nothing.
+    if invented := {f for f in invented if f[0] != "word"}:
         warnings.append(
             "Tego nie ma w ofercie ani w danych produktu: "
             + ", ".join(sorted(shown(f) for f in invented))
@@ -253,7 +261,8 @@ def _answer(product, channel, messages) -> tuple[str, str]:
 REWRITE = """Twórca internetowy od tygodnia nie odpowiada na ofertę. Napisz ją ponownie jako krótkie
 przypomnienie: trochę innym tonem i innymi słowami, w tym samym języku. Wszystkie warunki, kwoty,
 liczby, nazwy i linki muszą zostać dokładnie takie same, niczego nie dodawaj i nie pomijaj.
-Nie wywieraj nacisku i nie dodawaj podpisu. W polu text zwróć samą treść."""
+Nie wywieraj nacisku i nie dodawaj podpisu. Unikaj form zależnych od płci twórcy, np. zamiast
+„czy jesteś zainteresowana” napisz „czy to dla Ciebie ciekawe”, chyba że oferta już ich używa. W polu text zwróć samą treść."""
 
 
 def reminder(original: str, channel: str) -> str:

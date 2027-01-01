@@ -13,13 +13,14 @@ import {
 } from "@/components/ui/layout";
 import { api } from "@/lib/api";
 import type {
+  Conversation,
   ConversationDetails,
   Inbox,
   Intent,
   Message,
   ReplyNotice,
 } from "@/lib/types";
-import { formatDateTime } from "@/lib/utils";
+import { formatDateTime, plural } from "@/lib/utils";
 import { MailText } from "./MailText";
 
 const intents: Record<Intent, { label: string; tone: Tone }> = {
@@ -327,6 +328,53 @@ export function Notices() {
         )}
       </Notice>
     ));
+}
+
+/** Conversations of the current mode in which nothing happens without the user. */
+export function Waiting() {
+  const list = useQuery({
+    queryKey: ["conversations", "waiting"],
+    queryFn: () =>
+      api.get<{ counts: { decision?: number }; rows: Conversation[] }>(
+        "/conversations?status=decision",
+      ),
+    refetchInterval: 15_000,
+  });
+  const count = list.data?.counts.decision ?? 0;
+  if (!list.data || !count) return null;
+  return (
+    <Card>
+      <CardTitle
+        hint={`${plural(count, "rozmowa stoi", "rozmowy stoją", "rozmów stoi")}, dopóki nie zdecydujesz.`}
+        action={
+          count > 5 && (
+            <Button asChild size="sm" variant="outline">
+              <Link to="/rozmowy">Wszystkie rozmowy</Link>
+            </Button>
+          )
+        }
+      >
+        Czekają na Twoją decyzję
+      </CardTitle>
+      <ul className="grid gap-1">
+        {list.data.rows.slice(0, 5).map((row) => (
+          <li key={row.id}>
+            <Link
+              to={`/rozmowy/${row.id}`}
+              className="block rounded-md px-2 py-2 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <span className="block font-medium break-words">
+                {row.channel}, {row.product}
+              </span>
+              <span className="block text-[13px] text-muted-foreground">
+                {row.need}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
 }
 
 /** The state of reading the mailbox, and answers that fit no single conversation. */
