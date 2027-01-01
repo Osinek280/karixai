@@ -7,14 +7,14 @@ import time
 
 import psycopg
 
-from karix import queue
+from karix import creators, evaluate, queue, searches  # noqa: F401 (their tasks)
 from karix.db import WORKER_LOCK, migrate, transaction
 
 log = logging.getLogger(__name__)
 stop = threading.Event()
 
 # Kind of a task and the number of seconds between its runs.
-PERIODIC: dict[str, int] = {"queue.clean": 3600}
+PERIODIC: dict[str, int] = {"queue.clean": 3600, "creators.refresh": 6 * 3600}
 
 
 def lane_loop(lane):
@@ -60,7 +60,11 @@ def main():
         else:
             return
         queue.recover()
-        threads = [threading.Thread(target=lane_loop, args=(n,), daemon=True) for n in queue.LANES]
+        threads = [
+            threading.Thread(target=lane_loop, args=(n,), daemon=True)
+            for n in queue.LANES
+            for _ in range(queue.THREADS.get(n, 1))
+        ]
         for thread in threads:
             thread.start()
         last: dict[str, float] = {}

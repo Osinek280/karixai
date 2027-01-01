@@ -16,11 +16,13 @@ PRICES = {"gpt-6.1-terra": (Decimal("1"), Decimal("0.05"), Decimal("5"))}
 
 
 class AIError(Exception):
-    """No answer. `setup` means that it will not help to wait: the user must act."""
+    """No answer. `setup` means that the user must act."""
 
-    def __init__(self, message, setup=False, recognized=False):
+    def __init__(self, message, setup=False, recognized=False, wait=False):
         super().__init__(message)
         self.setup = setup
+        # The service is busy, the same question may work in a moment.
+        self.wait = wait
         # The key itself is good, something else about the account is not.
         self.recognized = recognized
 
@@ -48,7 +50,7 @@ def _explain(response) -> AIError:
     if any(word in code for word in ("quota", "billing", "spend_limit", "usage_limit", "balance")):
         return AIError(NO_FUNDS, True, True)
     if status == 429 or status >= 500:
-        return AIError(BUSY, recognized=status == 429)
+        return AIError(BUSY, recognized=status == 429, wait=True)
     return AIError("OpenAI nie przyjęło zapytania.")
 
 
@@ -61,7 +63,7 @@ def _post(key, body):
             timeout=90,
         )
     except httpx2.HTTPError as exc:
-        raise AIError(BUSY) from exc
+        raise AIError(BUSY, wait=True) from exc
     if response.status_code != 200:
         raise _explain(response)
     return response.json()

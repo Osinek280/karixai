@@ -18,6 +18,8 @@ from karix.db import transaction
 
 log = logging.getLogger(__name__)
 
+# The threads of a lane. Evaluations are independent, everything else has an order.
+THREADS = {"ai": 4}
 LANES = ("search", "mail", "ai", "misc")
 ATTEMPTS = 6
 

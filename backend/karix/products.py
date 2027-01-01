@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter
 from pydantic import AfterValidator, Field, model_validator
 
-from karix import ai
+from karix import ai, outreach
 from karix.db import transaction
 from karix.errors import NotFound, UserError
 from karix.forms import Model
@@ -206,6 +206,8 @@ def create(body: Product):
 
 @router.put("/{product_id}")
 def update(product_id: int, body: Product):
+    from karix import evaluate  # It needs this module too.
+
     with transaction() as conn:
         conn.execute("SELECT 1 FROM products WHERE id = %s FOR UPDATE", (product_id,))
         old = load(conn, product_id)
@@ -221,6 +223,8 @@ def update(product_id: int, body: Product):
             [*(getattr(body, name) for name in ABOUT), int(outdated), product_id],
         )
         _write(conn, product_id, body, old["offers"])
+        if outdated:
+            evaluate.restart(conn, product_id)
         return load(conn, product_id)
 
 
@@ -229,6 +233,12 @@ def remove(product_id: int):
     with transaction() as conn:
         load(conn, product_id)
         conn.execute("UPDATE products SET removed = now() WHERE id = %s", (product_id,))
+        conn.execute(
+            """UPDATE searches SET state = 'stopped', finished = now()
+            WHERE product_id = %s AND state IN ('running', 'paused')""",
+            (product_id,),
+        )
+        outreach.product_removed(conn, product_id)
     return {"ok": True}
 
 

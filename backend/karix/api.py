@@ -5,8 +5,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from karix.db import close_pool, migrate, transaction
-from karix.errors import UserError
+from karix.errors import NotFound, UserError
+from karix.people import router as people
+from karix.platforms import PlatformError
 from karix.products import router as products
+from karix.queue import KINDS, enqueue
+from karix.searches import router as searches
 from karix.settings import router as settings
 
 # The panel has no sign-in. These checks stop other websites open in the same
@@ -23,7 +27,7 @@ async def lifespan(_):
 
 app = FastAPI(title="karixai", lifespan=lifespan, docs_url=None, redoc_url=None)
 
-for router in (settings, products):
+for router in (settings, products, searches, people):
     app.include_router(router)
 
 
@@ -44,6 +48,11 @@ async def local_only(request: Request, call_next):
 @app.exception_handler(UserError)
 async def user_error(_, exc: UserError):
     return JSONResponse({"detail": str(exc)}, exc.status)
+
+
+@app.exception_handler(PlatformError)
+async def platform_error(_, exc: PlatformError):
+    return JSONResponse({"detail": str(exc)}, 409 if exc.setup else 502)
 
 
 @app.exception_handler(RequestValidationError)
@@ -76,3 +85,16 @@ def status():
             ORDER BY id DESC LIMIT 20"""
         ).fetchall()
     return {"worker": bool(worker and worker["alive"]), "failed": failed}
+
+
+@app.post("/api/tasks/{task_id}/retry")
+def retry(task_id: int):
+    """Run a failed task again. Every task is safe to repeat."""
+    with transaction() as conn:
+        row = conn.execute(
+            "DELETE FROM tasks WHERE id = %s AND state = 'failed' RETURNING *", (task_id,)
+        ).fetchone()
+        if not row or row["kind"] not in KINDS:
+            raise NotFound("Nie ma takiego zadania.")
+        enqueue(conn, row["kind"], row["payload"], key=row["key"], priority=row["priority"])
+    return {"ok": True}
