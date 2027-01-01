@@ -5,7 +5,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from karix.db import close_pool, migrate, transaction
+from karix.decisions import router as decisions
 from karix.errors import NotFound, UserError
+from karix.notify import router as notices
 from karix.people import router as people
 from karix.platforms import PlatformError
 from karix.products import router as products
@@ -29,7 +31,16 @@ async def lifespan(_):
 
 app = FastAPI(title="karixai", lifespan=lifespan, docs_url=None, redoc_url=None)
 
-for router in (settings, products, searches, people, sending, conversations):
+for router in (
+    settings,
+    products,
+    searches,
+    people,
+    sending,
+    conversations,
+    decisions,
+    notices,
+):
     app.include_router(router)
 
 

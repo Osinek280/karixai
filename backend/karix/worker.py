@@ -7,9 +7,18 @@ import time
 
 import psycopg
 
-from karix import creators, evaluate, queue, searches  # noqa: F401 (their tasks)
+from karix import (  # noqa: F401 (their tasks)
+    creators,
+    drafts,
+    evaluate,
+    followups,
+    notify,
+    queue,
+    replies,
+    searches,
+)
 from karix.db import WORKER_LOCK, migrate, transaction
-from karix.mail import send  # noqa: F401
+from karix.mail import inbox, send  # noqa: F401
 
 log = logging.getLogger(__name__)
 stop = threading.Event()
@@ -18,6 +27,8 @@ stop = threading.Event()
 PERIODIC: dict[str, int] = {
     "queue.clean": 3600,
     "creators.refresh": 6 * 3600,
+    "inbox.read": inbox.EVERY,
+    "followups.scan": 300,
     "mail.send": 10,
     "outreach.sweep": 300,
 }

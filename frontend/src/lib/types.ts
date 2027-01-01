@@ -198,7 +198,41 @@ export type Message = {
   due: string | null;
   at: string | null;
   error: string | null;
-  intent: string | null;
+  intent: Intent | null;
+  /** Why it is not certain that this mail belongs to the conversation. */
+  doubt: string | null;
+  summary: string;
+  warning: string;
 };
 
 export type ConversationDetails = Conversation & { messages: Message[] };
+
+export type Intent =
+  "accept" | "decline" | "question" | "own_price" | "opt_out" | "unclear";
+
+export type ReplyNotice = {
+  id: number;
+  conversation_id: number;
+  title: string;
+  seen: string | null;
+  mail: "none" | "waiting" | "sending" | "sent" | "failed";
+  error: string | null;
+};
+
+export type Inbox = {
+  mailbox: {
+    email: string;
+    checked: string | null;
+    problem: string | null;
+    folders: string[];
+  } | null;
+  strays: {
+    id: number;
+    from_email: string;
+    from_name: string;
+    subject: string;
+    body: string;
+    at: string;
+    candidates: { id: number; creator: string; product: string }[];
+  }[];
+};

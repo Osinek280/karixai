@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { MailText } from "@/components/MailText";
+import { Decision, Draft, ReplyNotes, Simulation } from "@/components/Replies";
 import { modes } from "@/components/Sending";
 import { Button } from "@/components/ui/button";
 import { Confirm } from "@/components/ui/dialog";
@@ -114,6 +115,8 @@ export function ConversationPage() {
               />
             ))}
           </ol>
+          <Decision conversation={c} path={path} />
+          <Simulation conversation={c} path={path} />
         </>
       )}
     </Page>
@@ -167,7 +170,12 @@ function MessageItem({
         {m.at && <span>{formatDateTime(m.at)}</span>}
         {state && <Badge tone={state.tone}>{state.label}</Badge>}
       </div>
-      <MailText subject={m.subject} text={m.body} />
+      {m.state === "draft" ? (
+        <Draft message={m} path={path} />
+      ) : (
+        <MailText subject={m.subject} text={m.body} />
+      )}
+      <ReplyNotes message={m} />
       {m.error && m.state !== "uncertain" && (
         <p className="text-[13px] text-destructive">{m.error}</p>
       )}

@@ -215,12 +215,16 @@ def verify_key(name: str, key: str) -> str | None:
 
 @router.put("/keys/{name}")
 def save_key(name: KeyName, body: Key):
+    from karix import replies  # It needs this module too.
+
     key = body.key.get_secret_value().strip()
     if not re.fullmatch(r"[\x21-\x7e]{20,}", key):
         raise UserError("To nie wygląda na cały klucz. Skopiuj go ponownie.")
     problem = verify_key(name, key)
     with transaction() as conn:
         secrets.save(conn, name, key, key[-4:], problem)
+        if name == "openai" and not problem:
+            replies.resume(conn)
     return {"problem": problem}
 
 
