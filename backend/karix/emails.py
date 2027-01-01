@@ -54,7 +54,9 @@ SOMEONE_ELSE = re.compile(
     r"|partner(?!ship|stwo)|klan|drużyn|fotograf",
     re.IGNORECASE,
 )
-OWN = re.compile(r"kontakt|contact|e-?mail|\bpisz|napisz|write to|✉|📧|📩|📨", re.IGNORECASE)
+OWN = re.compile(
+    r"kontakt|contact|contatt?o|e-?mail|\bpisz|napisz|write to|✉|📧|📩|📨", re.IGNORECASE
+)
 REFUSED = re.compile(
     r"nie\s+(?:pisz|wysy[lł]|u[zż]yw|dzia[lł]|odpisuj)|nieaktywn|nieaktualn|\bstar[ya]\s+(?:e-?)?(?:mail|adres)"
     r"|\bold\s+(?:e-?)?mail|do not|don.t|inactive|no longer",

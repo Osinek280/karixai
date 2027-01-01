@@ -121,6 +121,8 @@ def test_address_from_a_single_video_is_doubtful():
     assert [(c["email"], c["certain"]) for c in contacts] == [("sponsor@example.com", False)]
     contacts = gather("", [video("Kontakt: ada@example.com"), video("Kontakt: ada@example.com")])
     assert contacts[0]["certain"] is True
+    contacts = gather("", [video("contato: ada@example.com"), video("contato: ada@example.com")])
+    assert contacts[0]["certain"] is True
     contacts = gather("ada@example.com", [video("Muzyka: ada@example.com")])
     assert contacts[0]["certain"] is True
 
