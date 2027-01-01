@@ -3,11 +3,12 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr
+from pydantic import AfterValidator, Field, SecretStr
 
 from karix import ai, secrets
 from karix.db import transaction
 from karix.errors import NotFound, UserError
+from karix.forms import Model
 from karix.mail import account as mail
 from karix.platforms import youtube
 
@@ -44,10 +45,6 @@ OptionalEmail = Annotated[str, AfterValidator(lambda v: valid_email(v) if v.stri
 Host = Annotated[str, AfterValidator(host)]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Security = Literal["ssl", "starttls"]
-
-
-class Model(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
 
 class Footer(Model):

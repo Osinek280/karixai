@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from karix.db import close_pool, migrate, transaction
 from karix.errors import UserError
+from karix.products import router as products
 from karix.settings import router as settings
 
 # The panel has no sign-in. These checks stop other websites open in the same
@@ -22,7 +23,7 @@ async def lifespan(_):
 
 app = FastAPI(title="karixai", lifespan=lifespan, docs_url=None, redoc_url=None)
 
-for router in (settings,):
+for router in (settings, products):
     app.include_router(router)
 
 
@@ -53,7 +54,8 @@ async def invalid(_, exc: RequestValidationError):
         name = ".".join(str(part) for part in error["loc"] if part != "body")
         text = error["msg"].removeprefix("Value error, ")
         fields[name] = text if error["type"] == "value_error" else "Nieprawidłowa wartość."
-    return JSONResponse({"detail": "Popraw zaznaczone pola.", "fields": fields}, 422)
+    detail = fields.get("") or "Popraw zaznaczone pola."
+    return JSONResponse({"detail": detail, "fields": fields}, 422)
 
 
 @app.get("/api/health")

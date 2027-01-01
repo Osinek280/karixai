@@ -11,6 +11,8 @@ import { Shell } from "@/components/Shell";
 import "@/index.css";
 import { Home } from "@/pages/Home";
 import { Missing } from "@/pages/Missing";
+import { ProductPage } from "@/pages/Product";
+import { Products } from "@/pages/Products";
 import { SettingsPage } from "@/pages/Settings";
 
 const client = new QueryClient({
@@ -30,6 +32,9 @@ const router = createBrowserRouter([
     element: <Shell />,
     children: [
       { path: "/", element: <Home /> },
+      { path: "/produkty", element: <Products /> },
+      { path: "/produkty/nowy", element: <ProductPage key="new" /> },
+      { path: "/produkty/:id", element: <ProductPage /> },
       { path: "/ustawienia", element: <SettingsPage /> },
       { path: "*", element: <Missing /> },
     ],

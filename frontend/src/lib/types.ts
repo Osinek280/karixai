@@ -34,3 +34,31 @@ export type Settings = {
   openai: KeyState;
   youtube: KeyState;
 };
+
+export type CriterionKind =
+  "topic" | "content" | "language" | "activity" | "subscribers" | "other";
+
+export type Criterion = {
+  kind: CriterionKind;
+  required: boolean;
+  text: string;
+  languages: string[];
+  days: number | null;
+  minimum: number | null;
+  maximum: number | null;
+};
+
+export type Offer = { id: number | null; name: string; body: string };
+
+export type Product = {
+  id: number;
+  name: string;
+  platform: string;
+  description: string;
+  url: string;
+  trailer: string;
+  subject: string;
+  criteria: Criterion[];
+  offers: Offer[];
+  missing: string[];
+};
