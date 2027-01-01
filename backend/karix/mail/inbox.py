@@ -10,6 +10,8 @@ import logging
 import re
 from datetime import UTC, datetime, timedelta
 
+import psycopg
+
 from karix import replies
 from karix.db import transaction
 from karix.mail import account as accounts
@@ -101,32 +103,50 @@ def _read_folder(client, account, role, folder, since):
         ).fetchone()
     last = row["uid"] if row and row["uidvalidity"] == validity else 0
     if last:
-        found = _ok(client.uid("SEARCH", None, f"UID {last + 1}:*"))
+        found = _ok(client.uid("SEARCH", None, f"UID {last + 1}:* UNDRAFT"))
     else:
         day = (since - timedelta(days=1)).astimezone(UTC)
         found = _ok(
-            client.uid("SEARCH", None, f"SINCE {day.day}-{MONTHS[day.month - 1]}-{day.year}")
+            client.uid(
+                "SEARCH", None, f"SINCE {day.day}-{MONTHS[day.month - 1]}-{day.year} UNDRAFT"
+            )
         )
     # "9:*" always returns the last mail, also when its number is lower.
     uids = sorted(u for u in map(int, (found[0] or b"").split()) if u > last)
     for start in range(0, len(uids), BATCH):
         part = uids[start : start + BATCH]
-        wanted = []
+        wanted = {}
         for uid, _, raw in _fetch(client, part, "BODY.PEEK[HEADER]"):
-            head = headers(raw)
-            with transaction() as conn:
+            with _skipping(folder, uid), transaction() as conn:
+                head = headers(raw)
                 if replies.concerns(conn, head, account.email, role == "sent"):
-                    wanted.append(uid)
+                    wanted[uid] = head
         for uid in sorted(wanted):
             for _, at, raw in _fetch(client, [uid], f"BODY.PEEK[]<0.{BIGGEST}>"):
-                with transaction() as conn:
+                read = False
+                with _skipping(folder, uid), transaction() as conn:
                     replies.receive(conn, parse(raw), at, account.email, role == "sent")
                     _remember(conn, account.email, folder, validity, uid)
+                    read = True
+                if not read and role != "sent":
+                    with _skipping(folder, uid), transaction() as conn:
+                        replies.unreadable(conn, wanted[uid])
         with transaction() as conn:
             _remember(conn, account.email, folder, validity, part[-1])
     if not uids and not row:
         with transaction() as conn:
             _remember(conn, account.email, folder, validity, 0)
+
+
+@contextlib.contextmanager
+def _skipping(folder, uid):
+    """One broken mail, which anyone can send, must not stop the reading of all others."""
+    try:
+        yield
+    except (OSError, imaplib.IMAP4.error, psycopg.OperationalError):
+        raise  # It is not about this mail. The next reading starts from it again.
+    except Exception:
+        log.exception("Mail %s in %s cannot be read, skipping it", uid, folder)
 
 
 def _remember(conn, email, folder, validity, uid):

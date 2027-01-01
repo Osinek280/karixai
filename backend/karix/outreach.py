@@ -154,6 +154,12 @@ def start_trial(conn, product_id: int, email: str, channel: str) -> int:
         raise UserError("Próbną rozmowę można zacząć tylko w trybie testowym lub próbnym.", 409)
     if settings["mode"] == "trial" and email not in settings["trial_emails"]:
         raise UserError("W trybie próbnym najpierw dodaj ten adres do dozwolonych.")
+    account = conn.execute("SELECT email FROM mail_account").fetchone()
+    if settings["mode"] == "trial" and account and account["email"].lower() == email:
+        raise UserError(
+            "Z tego adresu aplikacja wysyła maile, więc odpowiedzi z niego uzna za Twoje. "
+            "Podaj drugą skrzynkę."
+        )
     if blocked(conn, email):
         raise UserError("Ten adres jest zablokowany. Usuń go z zablokowanych.", 409)
     # Marked as gone, so searches and evaluations never see it.

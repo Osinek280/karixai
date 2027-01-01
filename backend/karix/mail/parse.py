@@ -6,13 +6,15 @@ Nothing here trusts the mail. Broken encodings, missing headers and hidden text 
 import hashlib
 import html
 import re
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass, field, fields
 from email import message_from_bytes, policy
 from email.header import decode_header
 from email.utils import getaddresses, parsedate_to_datetime
 from html.parser import HTMLParser
 
 LONGEST = 20_000  # Characters of a text that are kept.
+READ = 300_000  # Characters in which the new text is looked for.
 
 
 @dataclass
@@ -43,7 +45,9 @@ def _decode(value) -> str:
     """A header as readable text, also when it names an unknown encoding."""
     parts = []
     try:
-        for chunk, charset in decode_header(str(value or "")):
+        # Only the line breaks go. The space after them is a part of the text.
+        unfolded = re.sub(r"[\r\n]+(?=[ \t])", "", str(value or ""))
+        for chunk, charset in decode_header(unfolded):
             if isinstance(chunk, bytes):
                 chunk = _text_of(chunk, charset)
             parts.append(chunk)
@@ -64,7 +68,7 @@ def _text_of(raw: bytes, charset: str | None) -> str:
             continue
         try:
             return raw.decode(candidate)
-        except (LookupError, UnicodeDecodeError):
+        except (LookupError, ValueError):  # Also a name that cannot be a name.
             continue
     return raw.decode("latin-1")
 
@@ -98,15 +102,17 @@ class _Text(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.lines = [[0, ""]]
-        # Open tags: name, whether it hides its content, whether it is a quote.
+        # Open tags: name, whether it hides its content, whether it is a quote. They are
+        # also counted, because a hostile mail can open hundreds of thousands of them.
         self.open = []
+        self.names = Counter()
+        self.hidden = self.quotes = 0
 
     def _line(self):
-        depth = sum(q for _, _, q in self.open)
         if self.lines[-1][1]:
-            self.lines.append([depth, ""])
+            self.lines.append([self.quotes, ""])
         else:
-            self.lines[-1][0] = depth
+            self.lines[-1][0] = self.quotes
 
     def handle_starttag(self, tag, attrs):
         a = {k: (v or "") for k, v in attrs}
@@ -118,20 +124,26 @@ class _Text(HTMLParser):
                 or "hidden" in a
             )
             self.open.append((tag, hidden, quote))
+            self.names[tag] += 1
+            self.hidden += hidden
+            self.quotes += quote
         if tag == "br":
             self.lines.append([self.lines[-1][0], ""])
         elif tag in self.BREAKS or quote:
             self._line()
 
     def handle_endtag(self, tag):
-        if tag in [t for t, _, _ in self.open]:
-            while self.open.pop()[0] != tag:
-                pass
+        closed = None
+        while self.names[tag] and closed != tag:
+            closed, hidden, quote = self.open.pop()
+            self.names[closed] -= 1
+            self.hidden -= hidden
+            self.quotes -= quote
         if tag in self.BREAKS or tag == "blockquote":
             self._line()
 
     def handle_data(self, data):
-        if any(hidden for _, hidden, _ in self.open):
+        if self.hidden:
             return
         text = re.sub(r"\s+", " ", data)
         if not self.lines[-1][1]:
@@ -320,7 +332,22 @@ def _bounce(message, mail: Mail):
 
 def headers(raw: bytes) -> Mail:
     """What the headers alone tell, enough to decide if the rest is worth reading."""
-    return _start(message_from_bytes(raw, policy=policy.compat32), raw)
+    return _clean(_start(message_from_bytes(raw, policy=policy.compat32), raw))
+
+
+def _clean(mail: Mail) -> Mail:
+    """Without characters that the database refuses. Anyone can put them in a mail."""
+
+    def safe(value):
+        if isinstance(value, list):
+            return [safe(v) for v in value]
+        if isinstance(value, str):
+            return value.replace("\x00", "").encode("utf-8", "replace").decode()
+        return value
+
+    for item in fields(mail):
+        setattr(mail, item.name, safe(getattr(mail, item.name)))
+    return mail
 
 
 def _start(message, raw) -> Mail:
@@ -389,12 +416,12 @@ def parse(raw: bytes) -> Mail:
             rich.append(from_html(_payload(part)))
 
     read(message)
-    texts = [tidy("\n".join(plain)), tidy("\n".join(rich))]
+    texts = [tidy("\n".join(plain)[:READ]), tidy("\n".join(rich)[:READ])]
     mail.full = next((t for t in texts if t.strip()), "")[:LONGEST]
     mail.text = next((t for t in (fresh_text(x) for x in texts) if t), "")[:LONGEST]
     if mail.kind == "bounce":
         _bounce(message, mail)
-    return mail
+    return _clean(mail)
 
 
 PREFIX = re.compile(

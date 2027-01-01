@@ -1,7 +1,11 @@
+import random
+import time
+
 import pytest
 from mails import FOOTER, OFFER, OFFER_ID, SUBJECT, TEXTS, bounce, html_mail, mail
 
-from karix.mail.parse import parse, topic
+from karix.mail.parse import from_html, headers, parse, topic
+from karix.mail.send import _write
 
 
 @pytest.mark.parametrize("text, expected", [t[1:] for t in TEXTS], ids=[t[0] for t in TEXTS])
@@ -64,6 +68,30 @@ def test_garbage_does_not_break_reading():
         b"From: <<>>\nDate: x\n\n",
     ):
         assert parse(raw).kind == "reply"
+
+
+BROKEN = {
+    "subject": b"From: a@example.com\nSubject: =?utf-8?q?a=00b?=\nMessage-ID: <z@x.example>\n\nx",
+    "id": b"From: a@example.com\nMessage-ID: <z\x00@x.example>\n\nx",
+    "sender": b"From: a\x00b@example.com\n\nx",
+    "bytes": b"From: \xff\xfe <a\xff@example.com>\nSubject: \xff\nMessage-ID: <z\xff@x.example>\n\nx",
+    "file": b'From: a@example.com\nContent-Type: application/pdf; name="=?utf-8?q?a=00b?="\n\nx',
+    "charset": b'From: a@example.com\nContent-Type: text/plain; charset="\x00bad"\n\n\xff\xfe',
+}
+
+
+@pytest.mark.parametrize("raw", BROKEN.values(), ids=BROKEN)
+def test_characters_refused_by_the_database_are_removed(raw):
+    for result in (parse(raw), headers(raw)):
+        values = [result.subject, result.message_id, result.from_email, result.from_name]
+        text = " ".join([*values, result.text, *result.attachments])
+        assert "\x00" not in text and text.encode()
+
+
+def test_deeply_nested_html_is_read_quickly():
+    started = time.monotonic()
+    assert from_html("<div>" * 100_000 + "x" + "</div>" * 100_000).strip() == "x"
+    assert time.monotonic() - started < 5
 
 
 @pytest.mark.parametrize(
@@ -131,3 +159,27 @@ def test_bounce_without_a_report():
 def test_topic(prefix):
     assert topic(prefix + SUBJECT) == topic(SUBJECT)
     assert topic("Reklama: x") == "reklama: x"
+
+
+def test_subject_survives_folding_by_our_own_sender():
+    words = [
+        "Re:",
+        "propozycja",
+        "współpracy",
+        "dla",
+        "Ola",
+        "żółw",
+        "gra",
+        "(beta)",
+        "100%",
+        "–",
+        "nowość,",
+        "„Ogród”",
+        "i",
+        "🌱",
+        "a",
+    ]
+    for seed in range(500):
+        subject = " ".join(random.Random(seed).choices(words, k=seed % 25 + 2))
+        raw = _write("Ada", "app@example.com", "a@example.com", subject, "x").as_bytes()
+        assert headers(raw).subject == subject

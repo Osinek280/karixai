@@ -133,10 +133,20 @@ def reject(message_id: int):
     with transaction() as conn:
         message = _doubtful(conn, message_id)
         conn.execute("DELETE FROM messages WHERE id = %s", (message_id,))
+        # It can still be an answer in another conversation with the same subject.
+        others = {c["id"] for c in replies.candidates(conn, message["subject"])}
+        other = bool(others - {message["conversation_id"]})
         conn.execute(
             """INSERT INTO strays(message_id, from_email, subject, body, at, state)
-            VALUES (%s, %s, %s, '', %s, 'ignored') ON CONFLICT DO NOTHING""",
-            (message["message_id"], message["from_email"], message["subject"], message["at"]),
+            VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING""",
+            (
+                message["message_id"],
+                message["from_email"],
+                message["subject"],
+                message["body"] if other else "",
+                message["at"],
+                "open" if other else "ignored",
+            ),
         )
         replies.settle(conn, message["conversation_id"])
     return {"ok": True}
