@@ -42,7 +42,10 @@ class Search(Model):
         return self
 
 
-LIST = f"""SELECT s.*, p.name AS product,
+LIST = f"""SELECT s.id, s.product_id, s.name, s.wanted, s.by_videos, s.by_channels, s.state, s.created,
+    s.finished, p.name AS product,
+    coalesce(s.note, (SELECT 'Błąd: ' || error FROM tasks t WHERE t.key = 'search:' || s.id
+        AND t.state = 'failed' AND s.state = 'running' LIMIT 1)) AS note,
     (SELECT count(*) FROM candidates c WHERE c.search_id = s.id) AS found,
     (SELECT count(*) FROM candidates c WHERE c.search_id = s.id AND state = 'checked') AS checked,
     (SELECT count(*) FROM candidates c WHERE c.search_id = s.id AND state = 'known') AS known,
@@ -120,6 +123,7 @@ def act(search_id: int, action: Literal["pause", "resume", "stop"]):
 
 
 def go_on(conn, search_id):
+    conn.execute("DELETE FROM tasks WHERE key = %s AND state = 'failed'", (f"search:{search_id}",))
     enqueue(conn, "search", {"search_id": search_id}, key=f"search:{search_id}")
 
 
@@ -187,11 +191,12 @@ def _query(search, product, deeper=False) -> bool:
         since=datetime.now(UTC) - timedelta(days=days) if days else None,
     )
     with transaction() as conn:
-        for external_id in ids:
+        for position, external_id in enumerate(ids, row["found"]):
             conn.execute(
-                """INSERT INTO candidates(search_id, external_id) VALUES (%s, %s)
-                ON CONFLICT(search_id, external_id) DO UPDATE SET hits = candidates.hits + 1""",
-                (search["id"], external_id),
+                """INSERT INTO candidates(search_id, external_id, position) VALUES (%s, %s, %s)
+                ON CONFLICT(search_id, external_id) DO UPDATE SET hits = candidates.hits + 1,
+                    position = least(candidates.position, excluded.position)""",
+                (search["id"], external_id, position),
             )
         conn.execute(
             """UPDATE search_queries SET pages = pages + 1, next_page = %s, found = found + %s
@@ -202,7 +207,7 @@ def _query(search, product, deeper=False) -> bool:
 
 
 def _check(search) -> bool:
-    """Fetch the next channels, those found more than once first."""
+    """Fetch the next channels: found more than once, then the best results of every phrase."""
     with transaction() as conn:
         conn.execute(
             """UPDATE candidates c SET state = 'known' FROM creators r, evaluations e
@@ -212,7 +217,7 @@ def _check(search) -> bool:
         )
         rows = conn.execute(
             """SELECT external_id FROM candidates WHERE search_id = %s AND state = 'new'
-            ORDER BY hits DESC, id LIMIT %s""",
+            ORDER BY hits DESC, position, id LIMIT %s""",
             (search["id"], max(0, min(BATCH, _left(conn, search)))),
         ).fetchall()
         if not rows:
@@ -243,7 +248,12 @@ SUGGEST = """Proponujesz frazy do wyszukiwarki YouTube, które pomogą znaleźć
 produktu. Zwróć od 5 do 8 fraz. Każda fraza ma od 2 do 5 słów i jest taka, jaką wpisałby widz
 szukający filmów lub kanałów o tematyce z wymagań. Frazy mają się różnić między sobą i nie
 zawierać nazwy produktu, bo jeszcze nikt o nim nie nagrywa. Pisz je w języku, którego wymaga
-produkt, a gdy jest ich kilka, rozdziel frazy między te języki."""
+produkt, a gdy jest ich kilka, rozdziel frazy między te języki.
+Każda fraza ma wskazywać na ten język: sama nazwa gry i międzynarodowe słowa, np. "survival
+multiplayer", znajdują twórców z całego świata. Gdy nie ma w niej zwykłego słowa z tego języka,
+dodaj jego nazwę, np. "po polsku". Nie dotyczy to angielskiego.
+Szukasz osób, które nagrywają, a nie firm: unikaj fraz, którymi reklamują się producenci,
+sklepy lub serwery."""
 
 
 class Ask(Model):
