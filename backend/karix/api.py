@@ -11,7 +11,9 @@ from karix.platforms import PlatformError
 from karix.products import router as products
 from karix.queue import KINDS, enqueue
 from karix.searches import router as searches
+from karix.sending import router as sending
 from karix.settings import router as settings
+from karix.talks import router as conversations
 
 # The panel has no sign-in. These checks stop other websites open in the same
 # browser from using it behind the user's back.
@@ -27,7 +29,7 @@ async def lifespan(_):
 
 app = FastAPI(title="karixai", lifespan=lifespan, docs_url=None, redoc_url=None)
 
-for router in (settings, products, searches, people):
+for router in (settings, products, searches, people, sending, conversations):
     app.include_router(router)
 
 

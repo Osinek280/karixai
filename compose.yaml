@@ -11,6 +11,8 @@ x-backend: &backend
     PGDATABASE: karix
     PGPASSWORD: ${POSTGRES_PASSWORD:-karix-local}
     SECRET_KEY_FILE: /secrets/key
+    TEST_SMTP: mailpit:1025
+    TEST_INBOX: http://localhost:${TEST_INBOX_PORT:-8125}
   volumes:
     - secrets:/secrets
   restart: unless-stopped
@@ -54,6 +56,15 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  # Takes the mail of the test mode. It shows the messages and never passes them on.
+  mailpit:
+    image: axllent/mailpit:v1.35.2
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - "127.0.0.1:${TEST_INBOX_PORT:-8125}:8025"
+    restart: unless-stopped
 
   web:
     build: ./frontend

@@ -161,6 +161,7 @@ def save_mail(body: MailAccount):
             [fields[c] for c in columns],
         )
         secrets.save(conn, "mail", password)
+        conn.execute("UPDATE settings SET hold_until = NULL")
     return {"ok": True}
 
 
@@ -177,6 +178,8 @@ def check_mail():
         problem = str(exc)
     with transaction() as conn:
         conn.execute("UPDATE mail_account SET problem = %s, checked = now()", (problem,))
+        if not problem:
+            conn.execute("UPDATE settings SET hold_until = NULL")
     return {"problem": problem}
 
 

@@ -29,20 +29,23 @@ def wake(conn):
     tasks.enqueue(conn, "mail.send", key="periodic:mail.send")
 
 
-def start(conn, *, product_id, creator_id, email, mode, subject, offer_id, body) -> int | None:
-    """A new conversation with the first offer queued. None when the address is busy."""
+def start(conn, *, product_id, creator_id, email, mode, offer_id, mail) -> int | None:
+    """A new conversation with the first offer queued. None when the address is busy.
+
+    `mail` comes from compose.offer_mail and is made again right before sending.
+    """
     row = conn.execute(
         """INSERT INTO conversations(product_id, creator_id, email, mode, subject)
         VALUES (%s, %s, %s, %s, %s)
         ON CONFLICT(email, mode) WHERE state <> 'closed' DO NOTHING RETURNING id""",
-        (product_id, creator_id, email, mode, subject),
+        (product_id, creator_id, email, mode, mail["subject"]),
     ).fetchone()
     if not row:
         return None
     conn.execute(
         """INSERT INTO messages(conversation_id, direction, kind, state, step, offer_id, subject,
             body, due) VALUES (%s, 'out', 'offer', 'queued', %s, %s, %s, %s, now())""",
-        (row["id"], f"offer:{offer_id}", offer_id, subject, body),
+        (row["id"], f"offer:{offer_id}", offer_id, mail["subject"], mail["text"]),
     )
     wake(conn)
     return row["id"]
@@ -58,9 +61,11 @@ def queue(conn, conversation_id, *, kind, step, body, offer_id=None, state="queu
     conversation = load(conn, conversation_id)
     if conversation["state"] == "closed":
         raise UserError("Ta rozmowa jest zakończona.", 409)
+    body, footer = signed(conn, body) if state == "queued" else (body.strip(), "")
     row = conn.execute(
         """INSERT INTO messages(conversation_id, direction, kind, state, step, offer_id, subject,
-            body, due) VALUES (%s, 'out', %s, %s, %s, %s, %s, %s, now()) RETURNING id""",
+            body, footer, due)
+        VALUES (%s, 'out', %s, %s, %s, %s, %s, %s, %s, now()) RETURNING id""",
         (
             conversation_id,
             kind,
@@ -68,9 +73,12 @@ def queue(conn, conversation_id, *, kind, step, body, offer_id=None, state="queu
             step,
             offer_id,
             reply_subject(conversation["subject"]),
-            _signed(conn, body) if state == "queued" else body.strip(),
+            body,
+            footer,
         ),
     ).fetchone()
+    if state == "queued":
+        activate(conn, conversation_id)
     wake(conn)
     return row["id"]
 
@@ -80,10 +88,10 @@ def approve(conn, message_id: int, body: str):
     if not body.strip():
         raise UserError("Wiadomość nie może być pusta.")
     row = conn.execute(
-        """UPDATE messages m SET state = 'queued', body = %s, due = now() FROM conversations c
+        """UPDATE messages m SET state = 'queued', body = %s, footer = %s, due = now() FROM conversations c
         WHERE m.id = %s AND m.state = 'draft' AND c.id = m.conversation_id AND c.state <> 'closed'
         RETURNING m.conversation_id""",
-        (_signed(conn, body), message_id),
+        (*signed(conn, body), message_id),
     ).fetchone()
     if not row:
         raise UserError("Ten szkic jest już nieaktualny. Odśwież stronę.", 409)
@@ -152,6 +160,7 @@ def reply_subject(subject: str) -> str:
     return subject if subject.lower().startswith("re:") else f"Re: {subject}"
 
 
-def _signed(conn, body: str) -> str:
-    footer = conn.execute("SELECT footer FROM settings").fetchone()["footer"]
-    return compose.with_footer(body, footer)
+def signed(conn, body: str) -> tuple[str, str]:
+    """The text with the footer, and the footer."""
+    footer = conn.execute("SELECT footer FROM settings").fetchone()["footer"].strip()
+    return compose.with_footer(body, footer), footer

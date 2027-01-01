@@ -9,12 +9,18 @@ import psycopg
 
 from karix import creators, evaluate, queue, searches  # noqa: F401 (their tasks)
 from karix.db import WORKER_LOCK, migrate, transaction
+from karix.mail import send  # noqa: F401
 
 log = logging.getLogger(__name__)
 stop = threading.Event()
 
 # Kind of a task and the number of seconds between its runs.
-PERIODIC: dict[str, int] = {"queue.clean": 3600, "creators.refresh": 6 * 3600}
+PERIODIC: dict[str, int] = {
+    "queue.clean": 3600,
+    "creators.refresh": 6 * 3600,
+    "mail.send": 10,
+    "outreach.sweep": 300,
+}
 
 
 def lane_loop(lane):
