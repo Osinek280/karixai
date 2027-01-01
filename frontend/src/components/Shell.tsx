@@ -1,5 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { House, Package, Settings, type LucideIcon } from "lucide-react";
+import {
+  House,
+  Package,
+  Search,
+  Settings,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { NavLink, Outlet, ScrollRestoration } from "react-router";
 import { Toaster } from "sonner";
 import { api } from "@/lib/api";
@@ -10,6 +17,8 @@ import { Notice } from "./ui/layout";
 const links: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/", label: "Start", icon: House },
   { to: "/produkty", label: "Produkty", icon: Package },
+  { to: "/wyszukiwania", label: "Wyszukiwania", icon: Search },
+  { to: "/tworcy", label: "Twórcy", icon: Users },
   { to: "/ustawienia", label: "Ustawienia", icon: Settings },
 ];
 

@@ -129,7 +129,7 @@ export function Page({
   return (
     <div
       className={cn(
-        "mx-auto grid w-full min-w-0 gap-6 px-4 py-6 sm:px-8 sm:py-8",
+        "mx-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-6 px-4 py-6 sm:px-8 sm:py-8",
         wide ? "max-w-7xl" : "max-w-5xl",
       )}
     >

@@ -1,0 +1,27 @@
+# The whole application on invented data, without any keys or a real mailbox:
+#
+#   docker compose -f compose.yaml -f compose.demo.yaml up -d --build
+#
+# It is a separate project with its own containers and database.
+name: karixai-demo
+
+services:
+  internet:
+    image: karixai-app-backend
+    command: python /demo/internet.py
+    volumes:
+      - ./backend/demo:/demo:ro
+    init: true
+    depends_on:
+      # Only so that the shared image is built first.
+      api:
+        condition: service_started
+  api:
+    environment: &demo
+      YOUTUBE_URL: http://internet:9000/youtube
+      OPENAI_URL: http://internet:9000/openai
+  worker:
+    environment: *demo
+  web:
+    ports: !override
+      - "127.0.0.1:${DEMO_PORT:-8101}:80"

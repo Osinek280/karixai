@@ -68,7 +68,8 @@ def index(
         }
         rows = conn.execute(
             f"""SELECT * FROM {source} WHERE %s::text IS NULL OR status = %s
-            ORDER BY contact = 'none', score DESC, updated DESC, id DESC LIMIT %s OFFSET %s""",
+            ORDER BY array_position(ARRAY['match', 'review', 'waiting', 'no_match'], status),
+                contact = 'none', score DESC, updated DESC, id DESC LIMIT %s OFFSET %s""",
             [*values, status, status, PAGE, (max(page, 1) - 1) * PAGE],
         ).fetchall()
         rows = [details(conn, row) for row in rows]
