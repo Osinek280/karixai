@@ -40,6 +40,8 @@ DOUBTFUL = [
     ("Muzyka: band@example.com", "band@example.com"),
     ("Montaż i miniatury\nola@example.com", "ola@example.com"),
     ("Donate PayPal: ada@example.com", "ada@example.com"),
+    ("Personal email: ada@example.com", "ada@example.com"),
+    ("Mail dla widzów: ada@example.com", "ada@example.com"),
     ("usuń_to_ada@example.com", None),
     ("adaUSUN@example.com", "adausun@example.com"),
     ("adaNOSPAM@example.com", "adanospam@example.com"),
@@ -47,6 +49,7 @@ DOUBTFUL = [
 NOTHING = [
     "@ada",
     "https://www.tiktok.com/@ada.example",
+    "Notes by @ada.app, Instagram @ada.games",
     "https://user@example.com/plik",
     "@ada@social.example.com",
     "grafika logo@2x.png",

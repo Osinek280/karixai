@@ -187,11 +187,12 @@ def _query(search, product, deeper=False) -> bool:
         since=datetime.now(UTC) - timedelta(days=days) if days else None,
     )
     with transaction() as conn:
-        for external_id in ids:
+        for position, external_id in enumerate(ids, row["found"]):
             conn.execute(
-                """INSERT INTO candidates(search_id, external_id) VALUES (%s, %s)
-                ON CONFLICT(search_id, external_id) DO UPDATE SET hits = candidates.hits + 1""",
-                (search["id"], external_id),
+                """INSERT INTO candidates(search_id, external_id, position) VALUES (%s, %s, %s)
+                ON CONFLICT(search_id, external_id) DO UPDATE SET hits = candidates.hits + 1,
+                    position = least(candidates.position, excluded.position)""",
+                (search["id"], external_id, position),
             )
         conn.execute(
             """UPDATE search_queries SET pages = pages + 1, next_page = %s, found = found + %s
@@ -202,7 +203,7 @@ def _query(search, product, deeper=False) -> bool:
 
 
 def _check(search) -> bool:
-    """Fetch the next channels, those found more than once first."""
+    """Fetch the next channels: found more than once, then the best results of every phrase."""
     with transaction() as conn:
         conn.execute(
             """UPDATE candidates c SET state = 'known' FROM creators r, evaluations e
@@ -212,7 +213,7 @@ def _check(search) -> bool:
         )
         rows = conn.execute(
             """SELECT external_id FROM candidates WHERE search_id = %s AND state = 'new'
-            ORDER BY hits DESC, id LIMIT %s""",
+            ORDER BY hits DESC, position, id LIMIT %s""",
             (search["id"], max(0, min(BATCH, _left(conn, search)))),
         ).fetchall()
         if not rows:
@@ -243,7 +244,12 @@ SUGGEST = """Proponujesz frazy do wyszukiwarki YouTube, które pomogą znaleźć
 produktu. Zwróć od 5 do 8 fraz. Każda fraza ma od 2 do 5 słów i jest taka, jaką wpisałby widz
 szukający filmów lub kanałów o tematyce z wymagań. Frazy mają się różnić między sobą i nie
 zawierać nazwy produktu, bo jeszcze nikt o nim nie nagrywa. Pisz je w języku, którego wymaga
-produkt, a gdy jest ich kilka, rozdziel frazy między te języki."""
+produkt, a gdy jest ich kilka, rozdziel frazy między te języki.
+Każda fraza ma wskazywać na ten język: sama nazwa gry i międzynarodowe słowa, np. "survival
+multiplayer", znajdują twórców z całego świata. Gdy nie ma w niej zwykłego słowa z tego języka,
+dodaj jego nazwę, np. "po polsku". Nie dotyczy to angielskiego.
+Szukasz osób, które nagrywają, a nie firm: unikaj fraz, którymi reklamują się producenci,
+sklepy lub serwery."""
 
 
 class Ask(Model):

@@ -271,6 +271,34 @@ def test_ai_claim_without_a_quote_from_the_channel_is_not_trusted(api, tube, rea
     assert "Bez potwierdzenia" in row["results"][0]["reason"]
 
 
+@pytest.mark.parametrize(
+    ("quote", "trusted"),
+    [
+        ('"język": "pl"', True),  # The AI likes to quote a field with its name.
+        ("I love to grow all kinds of old roses in my garden", True),
+        ("I never grow any kinds of old roses in my garden", False),
+        ("I love gardens", False),
+    ],
+)
+def test_small_slips_in_a_quote_are_forgiven(api, tube, ready, openai, quote, trusted):
+    openai.answer = judge(quote=quote)
+    about = "I'm Ada and I like to grow all kinds of old roses in my garden"
+    topic = found(api, tube, ready, description=about)["results"][0]
+    assert topic["status"] == ("met" if trusted else "unknown")
+
+
+def test_best_results_of_every_phrase_come_first(api, tube, ready):
+    for name in ("a1", "a2", "a3", "b1", "b2"):
+        tube.add(name)
+    tube.results = {
+        ("ogród", "channel"): [["a1", "a2", "a3"]],
+        ("warzywa", "channel"): [["b1", "b2", "a3"]],
+    }
+    search(api, ready, phrases=["ogród", "warzywa"], videos=False, wanted=3)
+    queue.run_all()
+    assert set(results(api)) == {"a1", "a3", "b1"}
+
+
 def test_missing_answer_for_a_requirement_means_review(api, tube, ready, openai):
     openai.answer = lambda *_: (200, ai_answer({"results": [], "summary": ""}))
     assert found(api, tube, ready)["status"] == "review"
@@ -283,6 +311,17 @@ def test_language_is_left_to_the_ai_when_the_settings_are_unclear(
     openai.answer = judge(language="unknown")
     titles = ["Mój ogród", "Grządki"]  # Too few videos to trust their settings.
     assert found(api, tube, ready, language=language, titles=titles)["status"] == "review"
+
+
+@pytest.mark.parametrize(
+    ("titles", "asked"),
+    [(["Mój ogród", "Grządki", "Zażółć"], True), (["My garden", "Beds", "Café"], False)],
+)
+def test_english_setting_denied_by_the_titles_is_left_to_the_ai(
+    api, tube, ready, openai, titles, asked
+):
+    row = found(api, tube, ready, language="en", titles=titles)
+    assert row["status"] == ("match" if asked else "no_match")
 
 
 def test_doubtful_address_waits_for_the_user(api, tube, ready):

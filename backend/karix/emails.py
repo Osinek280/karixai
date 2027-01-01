@@ -33,7 +33,7 @@ ADDRESS = re.compile(
     r"([A-Za-z0-9](?:[A-Za-z0-9._%+'-]*[A-Za-z0-9_+-])?)@"
     r"((?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,24})"
 )
-AT = r"(?:\s*[\[({<]\s*(?:at|małpa|malpa|@)\s*[\])}>]\s*|\s+(?:małpa|malpa)\s+|\s+@\s+|\s+@|@\s+)"
+AT = r"(?:\s*[\[({<]\s*(?:at|małpa|malpa|@)\s*[\])}>]\s*|\s+(?:małpa|malpa)\s+|\s+@\s+|@\s+)"
 DOT = r"(?:\s*[\[({<]\s*(?:dot|kropka|\.)\s*[\])}>]\s*|\s+(?:dot|kropka)\s+|\.)"
 LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 HIDDEN = re.compile(
@@ -50,6 +50,9 @@ SOMEONE_ELSE = re.compile(
     r"|licen|copyright|prawa autorskie|donat|wp[lł]at|paypal|napiwk|tip\b|sklep|wydawc|publisher"
     r"|producent|lektor|t[lł]umacz|kursu?\b|zamówie",
     re.IGNORECASE,
+)
+PRIVATE = re.compile(
+    r"\b(?:personal|private|prywatn\w*|fan ?mail)\b|dla (?:widz[oó]w|fan[oó]w)", re.IGNORECASE
 )
 NEVER = re.compile(r"^(?:no-?_?reply|do-?not-?reply|mailer-daemon|postmaster)$")
 TRAP = re.compile(r"no_?-?spam|usu[nń]|remove|delete|twoj|your|imi[eę]", re.IGNORECASE)
@@ -132,6 +135,8 @@ def find(text: str) -> list[Found]:
         business = bool(BUSINESS.search(context) or BUSINESS.search(email.split("@")[0]))
         if not business and SOMEONE_ELSE.search(context):
             doubt = doubt or "Adres może należeć do kogoś innego, np. autora muzyki lub montażu"
+        if not business and PRIVATE.search(context):
+            doubt = doubt or "Adres jest podany jako prywatny lub dla widzów"
         old = found.get(email)
         if old is None or (old.doubt and not doubt):
             found[email] = Found(email, business or bool(old and old.business), doubt)
