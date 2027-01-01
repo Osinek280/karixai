@@ -264,8 +264,9 @@ def found(api, tube, product_id, **about):
     return results(api)["ada"]
 
 
-def test_ai_claim_without_a_quote_from_the_channel_is_not_trusted(api, tube, ready, openai):
-    openai.answer = judge(quote="Tego nikt nie napisał")
+@pytest.mark.parametrize("quote", ["Tego nikt nie napisał", "a", "", "ogr"])
+def test_ai_claim_without_a_quote_from_the_channel_is_not_trusted(api, tube, ready, openai, quote):
+    openai.answer = judge(quote=quote)
     row = found(api, tube, ready)
     assert row["status"] == "review"
     assert "Bez potwierdzenia" in row["results"][0]["reason"]
@@ -386,7 +387,56 @@ def test_old_data_is_refreshed_or_cleared(api, conn, tube, ready):
     with pytest.raises(queue.Later):
         creators.refresh()
     row = conn.execute("SELECT * FROM creators").fetchone()
-    assert row["gone"] and row["description"] == "" and row["videos"] == []
+    assert row["expired"] and row["description"] == "" and row["videos"] == []
+    # The computer is online again.
+    tube.problem = None
+    creators.refresh()
+    row = conn.execute("SELECT * FROM creators").fetchone()
+    assert not row["expired"] and row["subscribers"] == 7000
+    del tube.channels["ada"]
+    conn.execute("UPDATE creators SET fetched = now() - interval '26 days'")
+    creators.refresh()
+    assert conn.execute("SELECT gone FROM creators").fetchone()["gone"]
+
+
+def test_address_removed_from_the_channel_is_forgotten(api, conn, tube, ready):
+    row = found(api, tube, ready, description="Ogrody. stary@example.com i inny@example.com")
+    inny = next(c for c in row["contacts"] if c["email"].startswith("inny"))
+    api.put(f"/api/contacts/{inny['id']}", json={"accepted": False})
+    api.post(f"/api/creators/{row['creator_id']}/contacts", json={"email": "moj@example.com"})
+    tube.channels["ada"]["description"] = "Ogrody. nowy@example.com"
+    conn.execute("UPDATE creators SET fetched = now() - interval '26 days'")
+    creators.refresh()
+    usable = {c["email"]: c["usable"] for c in results(api)["ada"]["contacts"]}
+    assert usable == {"nowy@example.com": True, "moj@example.com": True, "inny@example.com": False}
+
+
+def test_silence_is_checked_again_before_a_rejection(api, conn, tube, ready):
+    found(api, tube, ready)
+    conn.execute(
+        """UPDATE creators SET fetched = now() - interval '20 days',
+        latest = now() - interval '20 days'"""
+    )
+    rules = [{"kind": "activity", "days": 14}]
+    other = api.post("/api/products", json=product(name="Inny", criteria=rules)).json()["id"]
+    search(api, other, phrases=["nic"])
+    queue.run_all()
+    assert results(api, product=other)["ada"]["status"] == "match"
+
+
+def test_failed_search_says_so(api, conn, tube, ready):
+    made = search(api, ready)
+    conn.execute("UPDATE tasks SET state = 'failed', error = 'Ojej' WHERE kind = 'search'")
+    assert "Ojej" in api.get(f"/api/searches/{made}").json()["note"]
+    api.post(f"/api/searches/{made}/resume")
+    queue.run_all()
+    assert api.get(f"/api/searches/{made}").json()["state"] == "done"
+
+
+@pytest.mark.parametrize("params", [{"page": 10**18}, {"product": 10**30}, {"page": 0}])
+def test_impossible_filters_are_refused(api, params):
+    assert api.get("/api/evaluations", params=params).status_code == 422
+    assert api.get("/api/evaluations", params={"q": "\x00"}).status_code == 200
 
 
 def test_removing_a_product_stops_its_searches(api, conn, tube, ready):

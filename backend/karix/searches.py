@@ -42,7 +42,10 @@ class Search(Model):
         return self
 
 
-LIST = f"""SELECT s.*, p.name AS product,
+LIST = f"""SELECT s.id, s.product_id, s.name, s.wanted, s.by_videos, s.by_channels, s.state, s.created,
+    s.finished, p.name AS product,
+    coalesce(s.note, (SELECT 'Błąd: ' || error FROM tasks t WHERE t.key = 'search:' || s.id
+        AND t.state = 'failed' AND s.state = 'running' LIMIT 1)) AS note,
     (SELECT count(*) FROM candidates c WHERE c.search_id = s.id) AS found,
     (SELECT count(*) FROM candidates c WHERE c.search_id = s.id AND state = 'checked') AS checked,
     (SELECT count(*) FROM candidates c WHERE c.search_id = s.id AND state = 'known') AS known,
@@ -120,6 +123,7 @@ def act(search_id: int, action: Literal["pause", "resume", "stop"]):
 
 
 def go_on(conn, search_id):
+    conn.execute("DELETE FROM tasks WHERE key = %s AND state = 'failed'", (f"search:{search_id}",))
     enqueue(conn, "search", {"search_id": search_id}, key=f"search:{search_id}")
 
 

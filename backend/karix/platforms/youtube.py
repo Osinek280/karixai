@@ -53,7 +53,7 @@ def call(key: str, resource: str, **params) -> dict:
             "Dzienny limit YouTube jest wyczerpany. Odnowi się około 9:00.",
             until=quota_renewal(),
         )
-    if response.status_code == 404:
+    if response.status_code == 404 and resource == "playlistItems":
         raise LookupError(resource)
     if reasons & {"keyInvalid", "API_KEY_INVALID", "badRequest"} and "key" in message.lower():
         raise PlatformError("Google odrzuciło klucz YouTube. Skopiuj go ponownie.", setup=True)

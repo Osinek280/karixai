@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 
 from psycopg.types.json import Jsonb
 
-from karix import ai, outreach, products
+from karix import ai, creators, outreach, platforms, products
 from karix.db import transaction
 from karix.emails import clean
 from karix.errors import NotFound
@@ -106,7 +106,7 @@ wskazuje na coś przeciwnego. Jako quote podaj wtedy fragment typowy dla tego ka
 Przy języku liczy się ten, w którym twórca zwraca się do widzów. Wskazują na niego zdania
 w tytułach i opisach, a nie nazwy własne, hashtagi i pojedyncze słowa:
 - zdania konsekwentnie w wymaganym języku i nic, co temu przeczy: "met", także gdy filmy są bez
-  komentarza,
+  komentarza lub mają inną wartość pola "język", bo twórcy często ustawiają je błędnie,
 - zdania konsekwentnie w innym języku i żadnego śladu wymaganego: "not_met",
 - angielskie zdania, ale kraj, pole "język" filmu albo wtrącenia wskazują na inny język: "unknown",
   bo wielu twórców podpisuje filmy po angielsku, a mówi inaczej.
@@ -117,11 +117,17 @@ def _letters(text: str) -> str:
     return re.sub(r"\W+", " ", clean(text)).casefold().strip()
 
 
+MIN_QUOTE = 4  # Letters. Anything shorter can be found in every text.
+
+
 def _quoted(piece: str, source: str) -> bool:
     """Is it in the source, give or take a changed word at the edge of a long quote?"""
-    if piece in source:
-        return True
     words, padded = piece.split(), f" {source} "
+    if f" {piece} " in padded:
+        return True
+    # Some languages do not separate words with spaces.
+    if len(piece) >= 12 and not piece.isascii() and piece in source:
+        return True
     enough = max(5, -(-len(words) * 3 // 4))
     return any(
         f" {' '.join(words[start : start + enough])} " in padded
@@ -167,7 +173,7 @@ def _judge(question, answer) -> dict[int, dict]:
         status, reason, quote = item["status"], item["reason"].strip(), item["quote"].strip()
         pieces = [_letters(p) for p in re.split(r"\.\.\.|…|\n| \| ", quote)]
         pieces = [p for p in pieces if p]
-        if not pieces or not all(_quoted(p, source) for p in pieces):
+        if len("".join(pieces)) < MIN_QUOTE or not all(_quoted(p, source) for p in pieces):
             quote = ""
             if status != UNKNOWN:
                 status = UNKNOWN
@@ -186,6 +192,16 @@ def verdict(results) -> tuple[str, int]:
     return "match", score
 
 
+def _outdated(creator, product, now) -> bool:
+    """A channel must not be rejected for silence when it was last looked at long ago."""
+    if creator["gone"] or creator["fetched"] > now - timedelta(days=1):
+        return False
+    return creator["expired"] or any(
+        c["kind"] == "activity" and plain(c, creator, now)[0] == NOT_MET
+        for c in product["criteria"]
+    )
+
+
 @task("evaluate", lane="ai")
 def evaluate(evaluation_id: int):
     with transaction() as conn:
@@ -200,10 +216,18 @@ def evaluate(evaluation_id: int):
             "SELECT * FROM creators WHERE id = %s", (row["creator_id"],)
         ).fetchone()
     now = datetime.now(UTC)
+    if _outdated(creator, product, now):
+        try:
+            creator = creators.fetch_again(creator)
+        except platforms.PlatformError as exc:
+            raise platforms.later(exc) from exc
     results = {}
     for number, criterion in enumerate(product["criteria"]):
         if found := plain(criterion, creator, now):
             results[number] = {"status": found[0], "reason": found[1], "quote": ""}
+    if creator["gone"]:
+        gone = {"status": NOT_MET, "reason": "Ten kanał już nie istnieje", "quote": ""}
+        results = dict.fromkeys(range(len(product["criteria"])), gone)
     rest = [(n, c) for n, c in enumerate(product["criteria"]) if n not in results]
     out = any(
         results[n]["status"] == NOT_MET and product["criteria"][n]["required"] for n in results
