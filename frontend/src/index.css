@@ -1,0 +1,55 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/inter";
+
+:root {
+  --background: oklch(0.985 0.003 140);
+  --foreground: oklch(0.2 0.015 150);
+  --card: oklch(1 0 0);
+  --muted: oklch(0.96 0.006 145);
+  --muted-foreground: oklch(0.49 0.015 150);
+  --primary: oklch(0.39 0.085 153);
+  --primary-foreground: oklch(0.99 0.005 150);
+  --accent: oklch(0.945 0.022 150);
+  --border: oklch(0.905 0.008 145);
+  --input: oklch(0.86 0.01 145);
+  --ring: oklch(0.55 0.1 153);
+  --destructive: oklch(0.52 0.19 27);
+  --warning: oklch(0.47 0.1 70);
+  --warning-soft: oklch(0.965 0.045 90);
+  --success-soft: oklch(0.945 0.045 152);
+  --destructive-soft: oklch(0.96 0.025 25);
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success-soft: var(--success-soft);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans text-sm antialiased;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
