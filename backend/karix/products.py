@@ -304,7 +304,10 @@ Zaproponuj od 4 do 7 wymagań wobec twórcy, po polsku. Rodzaje wymagań:
 Nieużywane pola: pusty tekst, pusta lista lub null. Rodzaje language, activity i subscribers mogą
 wystąpić po jednym razie. Jedno kryterium opisuje jedną rzecz, którą da się sprawdzić na
 podstawie nazwy i opisu kanału oraz tytułów i opisów filmów. Obowiązkowe są tylko warunki,
-bez których promocja nie ma sensu. Język dobierz do języka opisu produktu, jeśli opis nie
+bez których promocja nie ma sensu, a węższe upodobania, np. konkretny tryb gry, są dodatkowe.
+Zawsze podaj language i activity. Zawsze dodaj też obowiązkowe wymaganie other, że nie jest to
+kanał producenta, sklepu, serwera lub innej firmy, która promuje głównie własny produkt.
+Nie podawaj rzeczy oczywistych, np. że twórca ma kanał. Język dobierz do języka opisu produktu, jeśli opis nie
 wskazuje innego rynku."""
 
 
