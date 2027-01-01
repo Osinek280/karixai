@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from karix.db import close_pool, migrate, transaction
 from karix.errors import UserError
+from karix.settings import router as settings
 
 # The panel has no sign-in. These checks stop other websites open in the same
 # browser from using it behind the user's back.
@@ -20,6 +21,9 @@ async def lifespan(_):
 
 
 app = FastAPI(title="karixai", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+for router in (settings,):
+    app.include_router(router)
 
 
 def host_of(value: str) -> str:

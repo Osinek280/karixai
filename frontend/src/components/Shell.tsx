@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { House, type LucideIcon } from "lucide-react";
+import { House, Settings, type LucideIcon } from "lucide-react";
 import { NavLink, Outlet, ScrollRestoration } from "react-router";
 import { Toaster } from "sonner";
 import { api } from "@/lib/api";
@@ -9,6 +9,7 @@ import { Notice } from "./ui/layout";
 
 const links: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/", label: "Start", icon: House },
+  { to: "/ustawienia", label: "Ustawienia", icon: Settings },
 ];
 
 export function useStatus() {

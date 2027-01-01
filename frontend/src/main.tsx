@@ -11,11 +11,15 @@ import { Shell } from "@/components/Shell";
 import "@/index.css";
 import { Home } from "@/pages/Home";
 import { Missing } from "@/pages/Missing";
+import { SettingsPage } from "@/pages/Settings";
 
 const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 2000 } },
   mutationCache: new MutationCache({
-    onError: (error) => toast.error(error.message),
+    // `silent` marks the forms that show the error themselves.
+    onError: (error, _variables, _result, mutation) => {
+      if (!mutation.meta?.silent) toast.error(error.message);
+    },
     // Almost every change shows in more than one place.
     onSuccess: () => client.invalidateQueries(),
   }),
@@ -26,6 +30,7 @@ const router = createBrowserRouter([
     element: <Shell />,
     children: [
       { path: "/", element: <Home /> },
+      { path: "/ustawienia", element: <SettingsPage /> },
       { path: "*", element: <Missing /> },
     ],
   },

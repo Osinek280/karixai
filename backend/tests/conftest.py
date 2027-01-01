@@ -1,12 +1,15 @@
 import os
+import tempfile
 import uuid
 
 import psycopg
 import pytest
+from fakes import FakeHTTP, MailServer, ai_answer
 
 os.environ.setdefault("PGHOST", "localhost")
 os.environ.setdefault("PGUSER", "karix")
 os.environ.setdefault("PGPASSWORD", "karix-test")
+os.environ["SECRET_KEY_FILE"] = tempfile.mkdtemp() + "/key"
 ADMIN = os.environ.get("PGDATABASE", "karix")
 
 
@@ -37,6 +40,7 @@ def clean(database):
         conn.execute(
             "TRUNCATE " + ", ".join(t["tablename"] for t in tables) + " RESTART IDENTITY CASCADE"
         )
+        conn.execute("INSERT INTO settings DEFAULT VALUES")
 
 
 @pytest.fixture
@@ -53,3 +57,34 @@ def api():
     from karix.api import app
 
     return TestClient(app)
+
+
+@pytest.fixture
+def openai(monkeypatch):
+    from karix import ai
+
+    fake = FakeHTTP()
+    fake.answer = lambda path, data, headers: (200, ai_answer("OK"))
+    monkeypatch.setattr(ai, "URL", fake.url)
+    yield fake
+    fake.close()
+
+
+@pytest.fixture
+def youtube(monkeypatch):
+    from karix.platforms import youtube
+
+    fake = FakeHTTP()
+    fake.answer = lambda path, data, headers: (200, {"items": []})
+    monkeypatch.setattr(youtube, "URL", fake.url)
+    yield fake
+    fake.close()
+
+
+@pytest.fixture(scope="session")
+def mailserver():
+    server = MailServer()
+    os.environ["MAIL_CA_FILE"] = server.ca
+    yield server
+    del os.environ["MAIL_CA_FILE"]
+    server.close()
