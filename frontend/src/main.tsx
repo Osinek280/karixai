@@ -9,6 +9,8 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 import { toast } from "sonner";
 import { Shell } from "@/components/Shell";
 import "@/index.css";
+import { ConversationPage } from "@/pages/Conversation";
+import { Conversations } from "@/pages/Conversations";
 import { Home } from "@/pages/Home";
 import { Missing } from "@/pages/Missing";
 import { Creators } from "@/pages/Creators";
@@ -42,6 +44,8 @@ const router = createBrowserRouter([
       { path: "/wyszukiwania/nowe", element: <NewSearch /> },
       { path: "/wyszukiwania/:id", element: <SearchPage /> },
       { path: "/tworcy", element: <Creators /> },
+      { path: "/rozmowy", element: <Conversations /> },
+      { path: "/rozmowy/:id", element: <ConversationPage /> },
       { path: "/ustawienia", element: <SettingsPage /> },
       { path: "*", element: <Missing /> },
     ],

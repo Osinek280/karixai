@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   House,
+  MessagesSquare,
   Package,
   Search,
   Settings,
@@ -19,6 +20,7 @@ const links: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/produkty", label: "Produkty", icon: Package },
   { to: "/wyszukiwania", label: "Wyszukiwania", icon: Search },
   { to: "/tworcy", label: "Twórcy", icon: Users },
+  { to: "/rozmowy", label: "Rozmowy", icon: MessagesSquare },
   { to: "/ustawienia", label: "Ustawienia", icon: Settings },
 ];
 

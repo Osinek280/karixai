@@ -1,8 +1,10 @@
 """Stand-ins for the services on the internet, with answers set by a test."""
 
+import email
 import json
 import shutil
 import smtplib
+import socketserver
 import ssl
 import subprocess
 import tempfile
@@ -10,6 +12,7 @@ import threading
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from email import policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
@@ -176,3 +179,68 @@ class MailServer:
     def close(self):
         subprocess.run(["docker", "rm", "-f", self.name], capture_output=True)
         shutil.rmtree(self.folder, ignore_errors=True)
+
+
+class FakeSMTP:
+    """An SMTP server that misbehaves on request. `received` holds (recipient, mail).
+
+    `script(stage, recipient)` is asked at the stages mail, rcpt, data and accept. It returns
+    None for success, a line of an answer, or "drop" to cut the connection. By the stage
+    accept the server already has the whole mail.
+    """
+
+    def __init__(self):
+        fake = self
+        self.received = []
+        self.script = lambda stage, recipient: None
+
+        class Handler(socketserver.StreamRequestHandler):
+            def say(self, text):
+                self.wfile.write(f"{text}\r\n".encode())
+
+            def handle(self):
+                recipient = ""
+                self.say("220 fake")
+                while raw := self.rfile.readline():
+                    line = raw.decode().strip()
+                    verb = line.split(" ")[0].split(":")[0].upper()
+                    stage = {"MAIL": "mail", "RCPT": "rcpt", "DATA": "data"}.get(verb)
+                    if verb == "RCPT":
+                        recipient = line.split("<")[1].split(">")[0]
+                    answer = stage and fake.script(stage, recipient)
+                    if answer == "drop":
+                        return
+                    if answer:
+                        self.say(answer)
+                    elif verb == "QUIT":
+                        self.say("221 bye")
+                        return
+                    elif verb == "DATA":
+                        self.say("354 go on")
+                        lines = []
+                        while (part := self.rfile.readline()) not in (b".\r\n", b""):
+                            lines.append(part.removeprefix(b"."))
+                        mail = email.message_from_bytes(b"".join(lines), policy=policy.default)
+                        fake.received.append((recipient, mail))
+                        answer = fake.script("accept", recipient)
+                        if answer == "drop":
+                            return
+                        self.say(answer or "250 2.0.0 taken")
+                    else:
+                        self.say("250 ok")
+
+        class Server(socketserver.ThreadingTCPServer):
+            daemon_threads = True
+            block_on_close = False
+
+        self.server = Server(("127.0.0.1", 0), Handler)
+        self.address = f"127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def connect(self):
+        host, port = self.address.split(":")
+        return smtplib.SMTP(host, int(port), timeout=5)
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()

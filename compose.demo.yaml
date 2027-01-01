@@ -20,8 +20,12 @@ services:
     environment: &demo
       YOUTUBE_URL: http://internet:9000/youtube
       OPENAI_URL: http://internet:9000/openai
+      TEST_INBOX: http://localhost:${DEMO_INBOX_PORT:-8126}
   worker:
     environment: *demo
+  mailpit:
+    ports: !override
+      - "127.0.0.1:${DEMO_INBOX_PORT:-8126}:8025"
   web:
     ports: !override
       - "127.0.0.1:${DEMO_PORT:-8101}:80"
