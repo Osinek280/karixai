@@ -6,9 +6,12 @@ Started only by compose.demo.yaml. Every channel, address and answer is invented
 import hashlib
 import json
 import re
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlsplit
+from urllib.request import Request, urlopen
 
 NAMES = """Zielona Ola;Pan Grządka;Studio Mech;Kosiarka TV;Ogrodowy Bartek;Leniwa Farma;Klocek po Klocku
 Nocny Budowniczy;Ala Buduje;Małe Miasta;Cegła i Kawa;Spokojny Gracz;Rolnik z Bloku;Dom z Pikseli
@@ -204,6 +207,60 @@ def openai(body):
     }
 
 
+PRODUCT = {
+    "name": "Ogródek 3000",
+    "platform": "Steam",
+    "description": "Spokojna gra o prowadzeniu miejskiego ogrodu.",
+    "url": "https://example.com/ogrodek",
+    "subject": "{produkt}: propozycja współpracy dla {kanał}",
+    "criteria": [
+        {"kind": "topic", "text": "Gry o budowaniu, rolnictwie lub ogrodach"},
+        {"kind": "language", "languages": ["pl"]},
+        {"kind": "activity", "days": 30},
+        {"kind": "subscribers", "required": False, "minimum": 1000, "maximum": 200_000},
+    ],
+    "offers": [
+        {
+            "name": "Klucz do gry",
+            "body": "Cześć {kanał}!\n\nTworzymy grę {produkt}. {opis}\n\nChętnie wyślemy Ci klucz "
+            "do gry w zamian za szczery film.\nWięcej: {strona}",
+        },
+        {
+            "name": "Klucz i wynagrodzenie",
+            "body": "Możemy też zapłacić 300 zł za film o grze {produkt} i dorzucić 5 kluczy "
+            "dla Twoich widzów.",
+        },
+    ],
+}
+
+
+def fill():
+    """Everything that has to be typed before the first search, only into an empty database."""
+
+    def call(method, path, body=None):
+        request = Request(
+            f"http://api:8000/api{path}",
+            method=method,
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={"Content-Type": "application/json"},
+        )
+        with urlopen(request, timeout=30) as answer:
+            return json.load(answer)
+
+    for _ in range(60):
+        try:
+            if not call("GET", "/products"):
+                for name in ("openai", "youtube"):
+                    call("PUT", f"/settings/keys/{name}", {"key": "made-up-key-for-the-demo"})
+                footer = "Pozdrawiam,\nAnna Przykładowa\nStudio Przykład"
+                call("PUT", "/settings/footer", {"footer": footer})
+                call("PUT", "/settings/notify", {"email": "anna@example.com"})
+                call("POST", "/products", PRODUCT)
+            return
+        except OSError:
+            time.sleep(1)
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, body):
         raw = json.dumps(body).encode()
@@ -227,4 +284,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    threading.Thread(target=fill, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 9000), Handler).serve_forever()

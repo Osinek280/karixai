@@ -36,7 +36,7 @@ Cała aplikacja na wymyślonych danych, bez kluczy i bez prawdziwej skrzynki. Ma
 docker compose -f compose.yaml -f compose.demo.yaml up -d --build --wait
 ```
 
-Panel otworzysz pod adresem http://localhost:8101. W Ustawieniach wpisz jako klucz dowolny ciąg co najmniej 20 znaków. Wersję pokazową razem z jej danymi usuniesz tak:
+Panel otworzysz pod adresem http://localhost:8101, a skrzynkę testową pod http://localhost:8126. Produkt, stopka i udawane klucze są już wpisane. Wersję pokazową razem z jej danymi usuniesz tak:
 
 ```sh
 docker compose -f compose.yaml -f compose.demo.yaml down -v
