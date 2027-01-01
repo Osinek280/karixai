@@ -1,6 +1,7 @@
 """Passwords and keys, encrypted with a key that is kept outside of the database."""
 
 import os
+import tempfile
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -14,9 +15,10 @@ def _fernet():
         path.parent.mkdir(parents=True, exist_ok=True)
         # Written aside first: another service may start at the same moment and
         # must see either no key or the whole one. Linking never replaces a key.
-        draft = path.with_name(f"{path.name}.{os.getpid()}")
-        draft.touch(mode=0o600)
-        draft.write_bytes(Fernet.generate_key())
+        handle, name = tempfile.mkstemp(dir=path.parent, prefix=f"{path.name}.")
+        draft = Path(name)
+        with os.fdopen(handle, "wb") as file:
+            file.write(Fernet.generate_key())
         try:
             os.link(draft, path)
         except FileExistsError:
