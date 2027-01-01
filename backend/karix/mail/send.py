@@ -84,7 +84,9 @@ def connect(mode: str, account) -> smtplib.SMTP:
 
 
 def _reason(code: int, raw: bytes) -> str:
-    return f"{code} {' '.join(raw.decode('utf-8', 'replace').split())}"[:500]
+    # Without control characters, because the database refuses a NUL.
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", raw.decode("utf-8", "replace"))
+    return f"{code} {' '.join(text.split())}"[:500]
 
 
 def _refused(code: int, raw: bytes, about_recipient: bool) -> Refused:
@@ -332,6 +334,11 @@ def permit(conn, message):
         raise Withheld
     if message["mode"] != "test" and outreach.blocked(conn, message["email"]):
         raise Withheld
+    # The user may have rejected the creator a moment ago.
+    if message["first"]:
+        _, email = outreach.target(conn, message["product_id"], message["creator_id"])
+        if email != message["email"]:
+            raise Withheld
 
 
 # --- Sending ---

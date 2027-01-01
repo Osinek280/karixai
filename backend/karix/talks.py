@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import AfterValidator, Field
 
 from karix import conversations, outreach, platforms
@@ -43,9 +43,10 @@ def index(
     status: Status | None = None,
     product: int | None = None,
     q: str = "",
-    page: int = 1,
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
 ):
     """Without `mode`, the conversations of the mode that is on now."""
+    q = q.replace("\x00", "")  # The database refuses it.
     with transaction() as conn:
         mode = mode or conn.execute("SELECT mode FROM settings").fetchone()["mode"]
         where, values = ["mode = %s"], [mode]
@@ -65,7 +66,7 @@ def index(
         rows = conn.execute(
             f"""SELECT * FROM {source} AND (%s::text IS NULL OR status = %s)
             ORDER BY status = 'decision' DESC, changed DESC, id DESC LIMIT %s OFFSET %s""",
-            [*values, status, status, PAGE, (max(page, 1) - 1) * PAGE],
+            [*values, status, status, PAGE, (page - 1) * PAGE],
         ).fetchall()
     return {
         "mode": mode,

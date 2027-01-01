@@ -79,11 +79,14 @@ def _consider_all(conn):
 
 
 def _switch(conn, mode) -> int:
-    """Turn a mode on. Returns how many people will get mail without any other step."""
+    """Turn a mode on. Returns how many people will get mail without any other step.
+
+    A pause stays until the user ends it: its reason, like a restored copy of the
+    database, has nothing to do with the mode.
+    """
     conversations.lock(conn)
     conn.execute(
-        """UPDATE settings SET mode = %s, paused = false, pause_reason = NULL, failures = 0,
-            hold_until = NULL""",
+        "UPDATE settings SET mode = %s, hold_until = NULL",
         (mode,),
     )
     settings = conn.execute("SELECT * FROM settings").fetchone()
