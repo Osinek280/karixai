@@ -61,6 +61,7 @@ export type Product = {
   criteria: Criterion[];
   offers: Offer[];
   missing: string[];
+  tag: string;
 };
 
 export type Search = {

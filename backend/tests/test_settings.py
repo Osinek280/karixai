@@ -1,4 +1,7 @@
+import imaplib
 import os
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 from fakes import KEY, ai_answer
@@ -208,3 +211,31 @@ def test_gmail_uses_its_servers_and_a_password_without_spaces(api, monkeypatch):
     assert seen[0].password == "abcdefghijkl"
     assert (seen[0].smtp_host, seen[0].imap_host) == ("smtp.gmail.com", "imap.gmail.com")
     assert seen[0].login == "ada@gmail.com"
+
+
+def test_broken_connection_after_signing_in_is_explained(api, mailserver, monkeypatch):
+    def broken(*_, **__):
+        raise imaplib.IMAP4.abort("EOF")
+
+    monkeypatch.setattr(imaplib.IMAP4, "select", broken)
+    answer = api.put("/api/settings/mail", json=mailserver.account())
+    assert answer.status_code == 502 and "odbierania" in answer.json()["detail"]
+
+
+@pytest.mark.parametrize("name", ["mail..example.com", "a" * 70 + ".example.com", "-a.example.com"])
+def test_impossible_server_name_is_refused(api, mailserver, name):
+    answer = api.put("/api/settings/mail", json=mailserver.account(smtp_host=name))
+    assert answer.status_code == 422 and "serwera" in answer.json()["fields"]["smtp_host"]
+
+
+def test_first_secrets_saved_at_once_can_all_be_read():
+    for _ in range(20):
+        Path(os.environ["SECRET_KEY_FILE"]).unlink(missing_ok=True)
+        with ThreadPoolExecutor(4) as pool:
+            made = list(pool.map(lambda _: secrets._fernet().encrypt(b"x"), range(4)))
+        assert [secrets._fernet().decrypt(m) for m in made] == [b"x"] * 4
+
+
+def test_characters_that_cannot_be_stored_are_dropped(api):
+    assert api.put("/api/settings/footer", json={"footer": "A\x00da"}).status_code == 200
+    assert api.get("/api/settings").json()["footer"] == "Ada"

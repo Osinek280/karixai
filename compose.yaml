@@ -66,6 +66,9 @@ services:
       - "127.0.0.1:${WEB_PORT:-8100}:80"
     restart: unless-stopped
 
+# The names are explicit, so that no setting of the project name can point to other data.
 volumes:
   pgdata:
+    name: karixai-app_pgdata
   secrets:
+    name: karixai-app_secrets

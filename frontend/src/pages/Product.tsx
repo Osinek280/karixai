@@ -117,6 +117,7 @@ function Editor({ product }: { product?: Product }) {
   const [saved, setSaved] = useState(() => JSON.stringify(withoutKeys(form)));
   const dirty = JSON.stringify(withoutKeys(form)) !== saved;
   const leaving = useRef(false);
+  const tag = useRef(product?.tag ?? "");
   const set = (changes: Partial<Form>) =>
     setForm((old) => ({ ...old, ...changes }));
 
@@ -131,11 +132,15 @@ function Editor({ product }: { product?: Product }) {
   const save = useMutation({
     mutationFn: () =>
       product
-        ? api.put<Product>(`/products/${product.id}`, withoutKeys(form))
+        ? api.put<Product>(`/products/${product.id}`, {
+            ...withoutKeys(form),
+            tag: tag.current,
+          })
         : api.post<Product>("/products", withoutKeys(form)),
     onSuccess: (result) => {
       toast.success("Zapisano produkt");
       client.setQueryData(["products", String(result.id)], result);
+      tag.current = result.tag;
       if (product) {
         const fresh = toForm(result);
         setForm(fresh);
@@ -239,7 +244,11 @@ function Editor({ product }: { product?: Product }) {
           Przed wyszukiwaniem uzupełnij: {product.missing.join(", ")}.
         </Notice>
       )}
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]">
+      <div
+        // Nothing typed while saving may be lost.
+        inert={save.isPending}
+        className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]"
+      >
         <div className="grid min-w-0 gap-6">
           <Card>
             <CardTitle>Produkt</CardTitle>

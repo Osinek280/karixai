@@ -8,6 +8,7 @@ import os
 import smtplib
 import socket
 import ssl
+from contextlib import suppress
 from dataclasses import dataclass
 
 from karix import secrets
@@ -138,11 +139,17 @@ def open_imap(account: Account) -> imaplib.IMAP4:
 
 def verify(account: Account):
     """Sign in to both servers and leave. Sends nothing and changes no mail."""
-    open_smtp(account).quit()
+    client = open_smtp(account)
+    with suppress(OSError, smtplib.SMTPException):
+        client.quit()
     client = open_imap(account)
     try:
-        status, _ = client.select("INBOX", readonly=True)
+        try:
+            status, _ = client.select("INBOX", readonly=True)
+        except (OSError, imaplib.IMAP4.error) as exc:
+            raise explain(exc, account, "imap") from exc
         if status != "OK":
             raise MailError("Logowanie działa, ale nie da się odczytać folderu odebranych.")
     finally:
-        client.logout()
+        with suppress(OSError, imaplib.IMAP4.error):
+            client.logout()

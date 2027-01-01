@@ -21,8 +21,8 @@ def lane_loop(lane):
     while not stop.is_set():
         try:
             busy = queue.run_next(lane)
-        except psycopg.Error:
-            log.exception("Database problem in lane %s", lane)
+        except Exception:  # Nothing may end the thread, or its lane would silently stop.
+            log.exception("Problem in lane %s", lane)
             stop.wait(5)
             continue
         if not busy:

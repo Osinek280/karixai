@@ -124,3 +124,12 @@ def test_suggested_requirements_are_filtered(api, openai):
     got = api.post("/api/products/suggest", json=about).json()
     assert [(c["kind"], c["languages"]) for c in got] == [("topic", []), ("language", ["pl"])]
     assert api.post("/api/products/suggest", json={"name": "A"}).status_code == 422
+
+
+def test_second_tab_cannot_undo_the_first(api):
+    made = api.post("/api/products", json=product()).json()
+    path = f"/api/products/{made['id']}"
+    first = api.put(path, json=product(tag=made["tag"], name="Pierwsza karta"))
+    assert first.status_code == 200 and first.json()["tag"] != made["tag"]
+    assert api.put(path, json=product(tag=made["tag"], name="Druga")).status_code == 409
+    assert api.put(path, json=product(tag=first.json()["tag"], name="Druga")).status_code == 200

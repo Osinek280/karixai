@@ -21,7 +21,13 @@ def pool():
     global _pool
     if _pool is None:
         _pool = ConnectionPool(
-            "", min_size=1, max_size=12, open=True, kwargs={"row_factory": dict_row}
+            "",
+            min_size=1,
+            max_size=12,
+            open=True,
+            # A restart of the database must not break the next request.
+            check=ConnectionPool.check_connection,
+            kwargs={"row_factory": dict_row},
         )
     return _pool
 
