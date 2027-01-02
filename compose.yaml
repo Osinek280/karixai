@@ -1,0 +1,107 @@
+# The explicit name keeps containers and volumes apart from any other project
+# that lives in a folder called "karixai".
+name: karixai-app
+
+x-backend: &backend
+  build: ./backend
+  image: karixai-app-backend
+  environment: &backend-env
+    PGHOST: db
+    PGUSER: karix
+    PGDATABASE: karix
+    PGPASSWORD: ${POSTGRES_PASSWORD:-karix-local}
+    SECRET_KEY_FILE: /secrets/key
+    TEST_SMTP: mailpit:1025
+    TEST_INBOX: http://localhost:${TEST_INBOX_PORT:-8125}
+  volumes:
+    - secrets:/secrets
+  restart: unless-stopped
+  init: true
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: karix
+      POSTGRES_DB: karix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-karix-local}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U karix -d karix"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # docker compose run --rm backup
+  backup: &database-tool
+    image: postgres:17-alpine
+    profiles: [tools]
+    entrypoint: [sh, /scripts/backup.sh]
+    environment:
+      PGHOST: db
+      PGUSER: karix
+      PGDATABASE: karix
+      PGPASSWORD: ${POSTGRES_PASSWORD:-karix-local}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # docker compose run --rm restore <file>
+  restore:
+    <<: *database-tool
+    entrypoint: [sh, /scripts/restore.sh]
+
+  api:
+    <<: *backend
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    <<: *backend
+    command: python -m karix.worker
+    stop_grace_period: 30s
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Takes the mail of the test mode. It shows the messages and never passes them on.
+  mailpit:
+    image: axllent/mailpit:v1.35.2
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - "127.0.0.1:${TEST_INBOX_PORT:-8125}:8025"
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    image: karixai-app-web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      # There is no sign-in, so the panel is reachable only from this computer.
+      - "127.0.0.1:${WEB_PORT:-8100}:80"
+    restart: unless-stopped
+
+# The names are explicit, so that no setting of the project name can point to other data.
+volumes:
+  pgdata:
+    name: karixai-app_pgdata
+  secrets:
+    name: karixai-app_secrets
